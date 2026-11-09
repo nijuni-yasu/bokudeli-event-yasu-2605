@@ -20,3 +20,19 @@ export function isValidEmail(value: string): boolean {
 export function isValidPhone(value: string): boolean {
   return PHONE_PATTERNS.some((pattern) => pattern.test(value))
 }
+
+/** 全角変換後も残る横棒類（ハイフン・ダッシュ・マイナス・長音） */
+const PHONE_DASH_LIKE = /[\u2010-\u2015\u2212\u30FC\uFE63\uFF0D\uFF70]/g
+
+/**
+ * 入力された電話番号を半角にそろえる（フォーム回答用）。
+ * 全角英数字・記号を半角にし、横棒類を `-` に統一し、空白を除く。
+ */
+export function normalizePhoneInput(value: string): string {
+  return value.normalize('NFKC').replace(PHONE_DASH_LIKE, '-').replace(/\s/g, '')
+}
+
+/** 入力されたメールアドレスを半角にそろえ、前後の空白を除く（フォーム回答用） */
+export function normalizeEmailInput(value: string): string {
+  return value.normalize('NFKC').trim()
+}

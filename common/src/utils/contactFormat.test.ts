@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isValidEmail, isValidPhone } from './contactFormat.js'
+import { isValidEmail, isValidPhone, normalizeEmailInput, normalizePhoneInput } from './contactFormat.js'
 
 describe('isValidEmail', () => {
   it.each(['user@example.com', 'user.name+tag@example.co.jp'])('有効: %s', (value) => {
@@ -18,5 +18,26 @@ describe('isValidPhone', () => {
 
   it.each(['', '12345', 'abc', '0901234'])('無効: %s', (value) => {
     expect(isValidPhone(value)).toBe(false)
+  })
+})
+
+describe('normalizePhoneInput', () => {
+  it.each([
+    ['０９０－１２３４－５６７８', '090-1234-5678'],
+    ['090ー1234ー5678', '090-1234-5678'],
+    ['090−1234‐5678', '090-1234-5678'],
+    [' 090 1234\u30005678 ', '09012345678'],
+    ['（03）1234-5678', '(03)1234-5678'],
+  ])('%s → %s', (input, expected) => {
+    expect(normalizePhoneInput(input)).toBe(expected)
+  })
+})
+
+describe('normalizeEmailInput', () => {
+  it.each([
+    ['ｕｓｅｒ＠ｅｘａｍｐｌｅ．ｃｏｍ', 'user@example.com'],
+    ['\u3000user@example.com ', 'user@example.com'],
+  ])('%s → %s', (input, expected) => {
+    expect(normalizeEmailInput(input)).toBe(expected)
   })
 })

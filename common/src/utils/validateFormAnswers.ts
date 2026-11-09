@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon'
-import { isValidEmail, isValidPhone } from './contactFormat.js'
+import { isValidEmail, isValidPhone, normalizeEmailInput, normalizePhoneInput } from './contactFormat.js'
 import { FORM_DATE_ANSWER_PATTERN, FORM_FIELD_LIMITS, type FormField, type FormOption } from '../schemas/formFields.js'
 import type { FormAnswerSnapshot } from '../schemas/FormResponse.js'
 
@@ -166,21 +166,26 @@ export function validateFormAnswers(params: {
     if (isBlank(textValue) || textValue == null) {
       continue
     }
-    const trimmed = textValue.trim()
+    const normalized =
+      field.type === 'phone'
+        ? normalizePhoneInput(textValue)
+        : field.type === 'email'
+          ? normalizeEmailInput(textValue)
+          : textValue.trim()
     const maxLength = field.type === 'textarea' ? FORM_FIELD_LIMITS.maxLongText : FORM_FIELD_LIMITS.maxShortText
-    if (trimmed.length > maxLength) {
+    if (normalized.length > maxLength) {
       issues.push({ field_id: field.field_id, code: 'too_long' })
       continue
     }
-    if (field.type === 'email' && !isValidEmail(trimmed)) {
+    if (field.type === 'email' && !isValidEmail(normalized)) {
       issues.push({ field_id: field.field_id, code: 'invalid_email' })
       continue
     }
-    if (field.type === 'phone' && !isValidPhone(trimmed)) {
+    if (field.type === 'phone' && !isValidPhone(normalized)) {
       issues.push({ field_id: field.field_id, code: 'invalid_phone' })
       continue
     }
-    if (field.type === 'date' && !isValidDateString(trimmed)) {
+    if (field.type === 'date' && !isValidDateString(normalized)) {
       issues.push({ field_id: field.field_id, code: 'invalid_date' })
       continue
     }
@@ -189,7 +194,7 @@ export function validateFormAnswers(params: {
       field_type: field.type,
       field_label: field.label,
       field_description: field.description,
-      text_value: trimmed,
+      text_value: normalized,
     })
   }
 
