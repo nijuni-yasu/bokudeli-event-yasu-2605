@@ -372,8 +372,20 @@ service cloud.firestore {
                 allow write: if false;
             }
             match /members/{memberId} {
+                // 本人が書ける roles は空だけ（参加）。manager は、同じ batch でコミュニティ本体を新規作成する作成者だけが自分に付けられる（#2494）
+                function memberRolesEmptyOnCreate() {
+                    return !('roles' in request.resource.data)
+                        || (request.resource.data.roles is list && request.resource.data.roles.size() == 0);
+                }
+                function isCreatingCommunityInSameWrite() {
+                    return !exists(/databases/$(database)/documents/communities/$(community))
+                        && existsAfter(/databases/$(database)/documents/communities/$(community));
+                }
                 allow read: if true
-                allow create: if isSupport() || isManager() || (request.auth != null && request.auth.uid == memberId)
+                allow create: if isSupport() || isManager()
+                              || (request.auth != null && request.auth.uid == memberId
+                                  && (memberRolesEmptyOnCreate()
+                                      || (isCreatingCommunityInSameWrite() && request.resource.data.roles == ['manager'])))
                 allow update: if isSupport() || isManager()
                 allow delete: if request.auth != null && request.auth.uid == memberId
             }
