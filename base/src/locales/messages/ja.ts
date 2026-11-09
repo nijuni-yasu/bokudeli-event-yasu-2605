@@ -1267,6 +1267,12 @@ export default {
       fields_empty_hint: '氏名や参加目的など、参加者に聞きたいことを設定できます。',
       field_count: '{count} / {max} 問',
       question_number: '設問 {number}',
+      answer_placeholder: {
+        // eslint-disable-next-line quotes
+        email: "例：example{'@'}example.com",
+        phone: '例：090-1234-5678',
+        select: '選択してください',
+      },
       field_placeholder: '例：今回のイベントで話してみたいことは？',
       option_number: '選択肢 {number}',
       remove_field: '設問 {number} を削除',
