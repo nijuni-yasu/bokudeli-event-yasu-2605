@@ -15,6 +15,7 @@ import {
   setDoc,
   Timestamp,
   runTransaction,
+  writeBatch,
   deleteField,
   type DocumentReference,
   type Unsubscribe,
@@ -152,12 +153,12 @@ export const createNewCommunity = async (
     throw new Error('Not Logged in')
   }
   const communityRef = doc(db, 'communities', community.id).withConverter(communityConverter)
-  const memberRef = doc(communityRef, 'members', uid)
-  await Promise.all([
-    setDoc(communityRef, community, { merge: true }),
-    // TODO withConverter
-    setDoc(memberRef, { roles: ['manager'] }),
-  ])
+  const memberRef = doc(communityRef, 'members', uid).withConverter(communityMemberConverter)
+  // Rules は「同じ書き込みでコミュニティ本体を新規作成した本人」だけに manager の付与を許すため、1 つの batch で書く（#2494）
+  const batch = writeBatch(db)
+  batch.set(communityRef, community, { merge: true })
+  batch.set(memberRef, new CommunityMember(uid, { roles: ['manager'] }))
+  await batch.commit()
   await Promise.all([
     coverImageFile != null ? uploadImage(coverImageFile, getCommunityCoverStoragePath(community.id)) : null,
     iconImageFile != null ? uploadImage(iconImageFile, getCommunityIconStoragePath(community.id)) : null,
