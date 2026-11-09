@@ -18,6 +18,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:modelValue': [value: FormAnswerInput[]]
+  'update:issues': [value: FormValidationIssue[]]
 }>()
 
 const { t: $t } = useI18n()
@@ -37,6 +38,13 @@ const answerFor = (fieldId: string): FormAnswerInput => {
 const upsert = (next: FormAnswerInput) => {
   const rest = props.modelValue.filter((answer) => answer.field_id !== next.field_id)
   emit('update:modelValue', [...rest, next])
+  // 直した設問の古いエラーを残さない（再検証は送信時）
+  if (props.issues.some((issue) => issue.field_id === next.field_id)) {
+    emit(
+      'update:issues',
+      props.issues.filter((issue) => issue.field_id !== next.field_id),
+    )
+  }
 }
 
 const setText = (fieldId: string, textValue: string) => {
@@ -70,6 +78,19 @@ const toggleOption = (fieldId: string, optionId: string, checked: boolean) => {
 }
 
 const textInputType = (type: FormField['type']): string => (type === 'phone' ? 'tel' : type)
+
+/** 主催者が説明を書かなくても入力形式が伝わるよう、メール・電話番号には入力例を出す */
+const textInputPlaceholder = (type: FormField['type']): string | undefined => {
+  if (type === 'email') return $t('manage.forms.answer_placeholder.email')
+  if (type === 'phone') return $t('manage.forms.answer_placeholder.phone')
+  return undefined
+}
+
+const textInputAutocomplete = (type: FormField['type']): string | undefined => {
+  if (type === 'email') return 'email'
+  if (type === 'phone') return 'tel'
+  return undefined
+}
 
 const visibleOptions = (field: FormField) => {
   if (field.type !== 'checkbox' && field.type !== 'radio' && field.type !== 'select') {
@@ -123,6 +144,9 @@ const canClearSelection = (field: FormField): boolean => {
         v-if="field.type === 'text' || field.type === 'email' || field.type === 'phone' || field.type === 'date'"
         :model-value="answerFor(field.field_id).text_value ?? ''"
         :type="textInputType(field.type)"
+        :placeholder="textInputPlaceholder(field.type)"
+        :autocomplete="textInputAutocomplete(field.type)"
+        :inputmode="field.type === 'phone' ? 'tel' : undefined"
         :disabled="disabled"
         :error-messages="issueMessage(field.field_id)"
         hide-details="auto"
@@ -157,10 +181,11 @@ const canClearSelection = (field: FormField): boolean => {
       </v-radio-group>
       <v-select
         v-else-if="field.type === 'select'"
-        :model-value="answerFor(field.field_id).option_id ?? ''"
+        :model-value="answerFor(field.field_id).option_id ?? null"
         :items="visibleOptions(field)"
         item-title="label"
         item-value="option_id"
+        :placeholder="$t('manage.forms.answer_placeholder.select')"
         :menu-props="{ contentClass: 'form-answer-options' }"
         :disabled="disabled"
         :error-messages="issueMessage(field.field_id)"

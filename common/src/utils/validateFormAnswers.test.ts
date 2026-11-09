@@ -277,4 +277,34 @@ describe('validateFormAnswers', () => {
     })
     expect(valid.ok).toBe(true)
   })
+
+  it('全角の電話番号とメールを半角にして受け付ける', () => {
+    const fields: FormField[] = [
+      { field_id: 'f_tel', type: 'phone', label: '電話', description: '', required: true, hidden_for_new: false },
+      { field_id: 'f_mail', type: 'email', label: 'メール', description: '', required: true, hidden_for_new: false },
+    ]
+    const result = validateFormAnswers({
+      fields,
+      answers: [
+        { field_id: 'f_tel', text_value: '０９０ー１２３４ー５６７８' },
+        { field_id: 'f_mail', text_value: 'ａ＠ｅｘａｍｐｌｅ．ｃｏｍ' },
+      ],
+      definitionVersion: 1,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.answers.map((answer) => answer.text_value)).toEqual(['090-1234-5678', 'a@example.com'])
+  })
+
+  it('変換しても形式に合わない電話番号は拒否する', () => {
+    const fields: FormField[] = [
+      { field_id: 'f_tel', type: 'phone', label: '電話', description: '', required: false, hidden_for_new: false },
+    ]
+    const result = validateFormAnswers({
+      fields,
+      answers: [{ field_id: 'f_tel', text_value: '+81 90-1234-5678' }],
+      definitionVersion: 1,
+    })
+    expect(result).toEqual({ ok: false, issues: [{ field_id: 'f_tel', code: 'invalid_phone' }] })
+  })
 })

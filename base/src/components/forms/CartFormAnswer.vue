@@ -397,7 +397,12 @@ const confirmOrderNow = async () => {
           <FormLinkedText :text="formDescription" />
         </p>
       </v-sheet>
-      <FormAnswerFields v-model="answers" :fields="fields" :issues="issues" :disabled="saving || openConfirmOrder" />
+      <FormAnswerFields
+        v-model="answers"
+        v-model:issues="issues"
+        :fields="fields"
+        :disabled="saving || openConfirmOrder"
+      />
       <v-alert v-if="issues.length > 0" type="error" variant="tonal" class="mt-4">{{
         $t('manage.forms.validation.summary')
       }}</v-alert>
