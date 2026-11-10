@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildOriginalImageCustomMetadata,
+  isOriginalImageStale,
   isSkippedImageContentType,
   planImageProcessing,
-  shouldDeleteOriginalImage,
   shouldReplaceWithOptimized,
 } from './storageImageResizePlan.js'
 import { IMAGE_RECOMPRESS_THRESHOLD_BYTES } from './imageResizeTargets.js'
@@ -114,19 +115,38 @@ describe('shouldReplaceWithOptimized', () => {
   })
 })
 
-describe('shouldDeleteOriginalImage', () => {
-  const deletedAt = '2026-11-10T10:00:00.000Z'
+describe('isOriginalImageStale', () => {
+  const referenceAt = '2026-11-10T10:00:00.000Z'
 
-  it('削除より前に退避した元画像は消す', () => {
-    expect(shouldDeleteOriginalImage({ originalUpdatedAt: '2026-11-10T09:59:59.000Z', deletedAt })).toBe(true)
+  it('基準時刻より前に退避した元画像は古い', () => {
+    expect(isOriginalImageStale({ originalUpdatedAt: '2026-11-10T09:59:59.000Z', referenceAt })).toBe(true)
   })
 
-  it('削除より後に退避し直した元画像は残す', () => {
-    expect(shouldDeleteOriginalImage({ originalUpdatedAt: '2026-11-10T10:00:01.000Z', deletedAt })).toBe(false)
+  it('基準時刻より後に退避し直した元画像は古くない', () => {
+    expect(isOriginalImageStale({ originalUpdatedAt: '2026-11-10T10:00:01.000Z', referenceAt })).toBe(false)
   })
 
-  it('更新日時が不明・不正なら残す', () => {
-    expect(shouldDeleteOriginalImage({ originalUpdatedAt: undefined, deletedAt })).toBe(false)
-    expect(shouldDeleteOriginalImage({ originalUpdatedAt: 'invalid', deletedAt })).toBe(false)
+  it('基準時刻が Date でも判定できる', () => {
+    expect(
+      isOriginalImageStale({ originalUpdatedAt: '2026-11-10T09:59:59.000Z', referenceAt: new Date(referenceAt) }),
+    ).toBe(true)
+  })
+
+  it('時刻が不明・不正なら古いとみなさない', () => {
+    expect(isOriginalImageStale({ originalUpdatedAt: undefined, referenceAt })).toBe(false)
+    expect(isOriginalImageStale({ originalUpdatedAt: 'invalid', referenceAt })).toBe(false)
+    expect(isOriginalImageStale({ originalUpdatedAt: referenceAt, referenceAt: undefined })).toBe(false)
+  })
+})
+
+describe('buildOriginalImageCustomMetadata', () => {
+  it('ダウンロードトークンだけ除く', () => {
+    expect(
+      buildOriginalImageCustomMetadata({ firebaseStorageDownloadTokens: 'token', resize_backfill_requested_at: 't' }),
+    ).toEqual({ resize_backfill_requested_at: 't' })
+  })
+
+  it('metadata が無ければ空', () => {
+    expect(buildOriginalImageCustomMetadata(undefined)).toEqual({})
   })
 })

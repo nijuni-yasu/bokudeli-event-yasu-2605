@@ -49,21 +49,39 @@ export const shouldReplaceWithOptimized = (params: {
   return params.needsResize || params.optimizedByteSize < params.originalByteSize
 }
 
+type Timestamp = Date | string | undefined
+
+const toDateTime = (value: Timestamp): DateTime | null => {
+  if (value == null) {
+    return null
+  }
+  const dateTime = typeof value === 'string' ? DateTime.fromISO(value) : DateTime.fromJSDate(value)
+  return dateTime.isValid ? dateTime : null
+}
+
 /**
- * 元ファイルの削除イベントで、退避した元画像を消してよいか。
- * 削除より後に作られた（または更新された）元画像は、再アップロードやコピーで作り直されたものなので残す。
+ * 退避した元画像が、基準時刻（本体の削除時刻、または本体の新しい世代の作成時刻）より前のものか。
+ * 前のものなら古い世代の退避なので消してよい。後のものは再アップロードやコピーで退避し直されたので残す。
+ * 時刻が不明・不正なときは消さない。
  */
-export const shouldDeleteOriginalImage = (params: {
-  originalUpdatedAt: string | undefined
-  deletedAt: string
-}): boolean => {
-  if (params.originalUpdatedAt == null) {
+export const isOriginalImageStale = (params: { originalUpdatedAt: Timestamp; referenceAt: Timestamp }): boolean => {
+  const originalUpdatedAt = toDateTime(params.originalUpdatedAt)
+  const referenceAt = toDateTime(params.referenceAt)
+  if (originalUpdatedAt == null || referenceAt == null) {
     return false
   }
-  const originalUpdatedAt = DateTime.fromISO(params.originalUpdatedAt)
-  const deletedAt = DateTime.fromISO(params.deletedAt)
-  if (!originalUpdatedAt.isValid || !deletedAt.isValid) {
-    return false
-  }
-  return originalUpdatedAt <= deletedAt
+  return originalUpdatedAt <= referenceAt
+}
+
+/** Firebase のダウンロードトークン。これがあると Rules に関係なくトークン付き URL で読める */
+const DOWNLOAD_TOKENS_METADATA_KEY = 'firebaseStorageDownloadTokens'
+
+/**
+ * 元画像を退避するときの customMetadata。ダウンロードトークンを引き継ぐと、公開画像のメタデータから得た
+ * トークンで `_originals/`（Rules 上は非公開。EXIF が残る）を読めてしまうため除く。
+ */
+export const buildOriginalImageCustomMetadata = (
+  metadata: Record<string, string> | undefined,
+): Record<string, string> => {
+  return Object.fromEntries(Object.entries(metadata ?? {}).filter(([key]) => key !== DOWNLOAD_TOKENS_METADATA_KEY))
 }

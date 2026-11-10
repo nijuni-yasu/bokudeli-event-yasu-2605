@@ -1,17 +1,19 @@
+import type { Bucket } from '@google-cloud/storage'
 import { onObjectDeleted, onObjectFinalized } from 'firebase-functions/v2/storage'
 import { getStorage } from 'firebase-admin/storage'
 import { getOriginalImageStoragePath } from '@shokujii/common/utils/storagePaths.js'
 import { createModuleLogger } from './utils/logger.js'
-import { inspectImage, optimizeImage, type ImageInspection } from './utils/image.js'
+import { getImageMimeType, inspectImage, optimizeImage, type ImageInspection } from './utils/image.js'
 import {
   IMAGE_PROCESSED_METADATA_KEY,
   IMAGE_PROCESSED_VERSION,
   findImageResizeTarget,
 } from './utils/imageResizeTargets.js'
 import {
+  buildOriginalImageCustomMetadata,
+  isOriginalImageStale,
   isSkippedImageContentType,
   planImageProcessing,
-  shouldDeleteOriginalImage,
   shouldReplaceWithOptimized,
 } from './utils/storageImageResizePlan.js'
 
@@ -19,6 +21,45 @@ const logger = createModuleLogger('storageImageResize')
 
 const hasErrorCode = (error: unknown, code: number): boolean =>
   typeof error === 'object' && error != null && 'code' in error && error.code === code
+
+/**
+ * `_originals/` の元画像が基準時刻より前のもの（古い世代の退避）なら削除する。
+ * @returns 削除したか
+ */
+const deleteStaleOriginalImage = async (
+  bucket: Bucket,
+  storagePath: string,
+  referenceAt: Date | string | undefined,
+): Promise<boolean> => {
+  const originalFile = bucket.file(getOriginalImageStoragePath(storagePath))
+  let originalUpdatedAt: string | undefined
+  let originalGeneration: string | number | undefined
+  try {
+    const [metadata] = await originalFile.getMetadata()
+    originalUpdatedAt = metadata.updated
+    originalGeneration = metadata.generation
+  } catch (error) {
+    if (hasErrorCode(error, 404)) {
+      return false
+    }
+    throw error
+  }
+
+  if (!isOriginalImageStale({ originalUpdatedAt, referenceAt })) {
+    return false
+  }
+
+  try {
+    await originalFile.delete({ ignoreNotFound: true, ifGenerationMatch: originalGeneration })
+  } catch (error) {
+    if (hasErrorCode(error, 412)) {
+      // 確認後に退避し直された（再アップロード・コピー）ので残す
+      return false
+    }
+    throw error
+  }
+  return true
+}
 
 /**
  * 対象パスの画像を同じパスに上書きリサイズし、元画像を `_originals/` に退避する。
@@ -45,6 +86,11 @@ export const resizeStorageImage = onObjectFinalized(
     const processedMetadata = { ...object.metadata, [IMAGE_PROCESSED_METADATA_KEY]: IMAGE_PROCESSED_VERSION }
     const logContext = { path: object.name, kind: target.kind, generation: object.generation }
 
+    /**
+     * 書き換えずに cacheControl とマーカーだけ付ける。
+     * この世代の元画像は本体そのものなので、前の世代で退避した元画像が残っていれば消す
+     * （残すとコピー処理で本体と別の画像がセットで複製され、元画像からの再生成で別の画像に戻る）。
+     */
     const markOnly = async (reason: string): Promise<void> => {
       try {
         await file.setMetadata(
@@ -58,7 +104,8 @@ export const resizeStorageImage = onObjectFinalized(
         }
         throw error
       }
-      logger.info('Marked image without rewriting', { ...logContext, reason })
+      const deletedStaleOriginal = await deleteStaleOriginalImage(bucket, object.name, object.timeCreated)
+      logger.info('Marked image without rewriting', { ...logContext, reason, deletedStaleOriginal })
     }
 
     if (isSkippedImageContentType(object.contentType)) {
@@ -106,14 +153,18 @@ export const resizeStorageImage = onObjectFinalized(
       return
     }
 
-    // 元画像を先に退避する。上書きに失敗しても、次の世代の処理で退避し直される
-    await sourceFile.copy(bucket.file(getOriginalImageStoragePath(object.name)))
+    // 元画像を先に退避する。上書きに失敗しても、次の世代の処理で退避し直される。
+    // 世代を固定しているため、上書き済みの古い世代の処理が遅れて来ても、コピーは 404 で失敗し退避先を上書きしない
+    await sourceFile.copy(bucket.file(getOriginalImageStoragePath(object.name)), {
+      contentType: object.contentType,
+      metadata: buildOriginalImageCustomMetadata(object.metadata),
+    })
 
     try {
       await file.save(optimized, {
         resumable: false,
         metadata: {
-          contentType: object.contentType ?? `image/${plan.format}`,
+          contentType: getImageMimeType(plan.format),
           cacheControl: target.cacheControl,
           metadata: processedMetadata,
         },
@@ -158,33 +209,8 @@ export const deleteStorageImageOriginal = onObjectDeleted(
       return
     }
 
-    const originalFile = bucket.file(getOriginalImageStoragePath(object.name))
-    let originalUpdatedAt: string | undefined
-    let originalGeneration: string | number | undefined
-    try {
-      const [metadata] = await originalFile.getMetadata()
-      originalUpdatedAt = metadata.updated
-      originalGeneration = metadata.generation
-    } catch (error) {
-      if (hasErrorCode(error, 404)) {
-        return
-      }
-      throw error
+    if (await deleteStaleOriginalImage(bucket, object.name, event.time)) {
+      logger.info('Deleted original image', { path: object.name })
     }
-
-    if (!shouldDeleteOriginalImage({ originalUpdatedAt, deletedAt: event.time })) {
-      return
-    }
-
-    try {
-      await originalFile.delete({ ignoreNotFound: true, ifGenerationMatch: originalGeneration })
-    } catch (error) {
-      if (hasErrorCode(error, 412)) {
-        // 確認後に退避し直された（再アップロード・コピー）ので残す
-        return
-      }
-      throw error
-    }
-    logger.info('Deleted original image', { path: object.name })
   },
 )
