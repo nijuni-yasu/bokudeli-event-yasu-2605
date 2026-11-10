@@ -12,7 +12,11 @@ import {
 import {
   buildFirestoreExportMetadataPath,
   collectPrefixesFromPages,
+  deleteFilesWithMarkerLast,
+  deletePrefixesContinuingOnFailure,
+  describeDeleteErrors,
   getNextPageToken,
+  PrefixDeleteError,
   isNotFoundError,
   isIncompleteStorageBackupRun,
   isStorageBackupEligibleForRetention,
@@ -127,6 +131,80 @@ describe('backup retention listing', () => {
     expect(isNotFoundError({ code: 403, message: 'Permission denied' })).toBe(false)
     expect(isNotFoundError(new Error('network'))).toBe(false)
     expect(isNotFoundError(null)).toBe(false)
+  })
+})
+
+describe('backup retention deletion failures', () => {
+  const folder = '2025-08-27T17:00:08_29034/'
+  const metadata = buildFirestoreExportMetadataPath(folder)
+  const outputs = Array.from({ length: 25 }, (_, i) => `${folder}all_namespaces/all_kinds/output-${i}`)
+
+  it('deleteFilesWithMarkerLast deletes the metadata only after every other file', async () => {
+    const deleted: string[] = []
+    await deleteFilesWithMarkerLast(folder, [metadata, ...outputs], metadata, async (name) => {
+      deleted.push(name)
+    })
+    expect(deleted).toHaveLength(26)
+    expect(deleted[deleted.length - 1]).toBe(metadata)
+  })
+
+  it('deleteFilesWithMarkerLast keeps the metadata when another file fails', async () => {
+    const deleted: string[] = []
+    const failing = outputs[24]
+    const failure = Object.assign(new Error('Service Unavailable'), { code: 503 })
+
+    const result = deleteFilesWithMarkerLast(folder, [metadata, ...outputs], metadata, async (name) => {
+      if (name === failing) {
+        throw failure
+      }
+      deleted.push(name)
+    })
+
+    await expect(result).rejects.toBeInstanceOf(PrefixDeleteError)
+    await expect(result).rejects.toThrow(`Failed to delete 1 file(s) under ${folder}`)
+    expect(deleted).not.toContain(metadata)
+    expect(deleted).toHaveLength(24)
+  })
+
+  it('deleteFilesWithMarkerLast works when the folder has no metadata', async () => {
+    const deleted: string[] = []
+    await deleteFilesWithMarkerLast(folder, outputs.slice(0, 2), metadata, async (name) => {
+      deleted.push(name)
+    })
+    expect(deleted).toEqual(outputs.slice(0, 2))
+  })
+
+  it('deletePrefixesContinuingOnFailure keeps going after a failed prefix', async () => {
+    const events: string[] = []
+    const failures = await deletePrefixesContinuingOnFailure(
+      ['a/', 'b/', 'c/'],
+      async (prefix) => {
+        events.push(`delete ${prefix}`)
+        if (prefix === 'b/') {
+          throw new Error('boom')
+        }
+      },
+      (failure) => {
+        events.push(`failed ${failure.prefix}`)
+      },
+    )
+    // 失敗は次のフォルダへ進む前に通知される（途中でタイムアウトしてもログが残る）
+    expect(events).toEqual(['delete a/', 'delete b/', 'failed b/', 'delete c/'])
+    expect(failures.map((failure) => failure.prefix)).toEqual(['b/'])
+  })
+
+  it('describeDeleteErrors expands the error array thrown by deleteFiles({ force: true })', () => {
+    const errors = [
+      Object.assign(new Error('Service Unavailable'), { code: 503 }),
+      Object.assign(new Error('rateLimitExceeded'), { code: 'ECONNRESET' }),
+    ]
+    expect(describeDeleteErrors(errors)).toEqual([
+      { message: 'Service Unavailable', code: 503 },
+      { message: 'rateLimitExceeded', code: 'ECONNRESET' },
+    ])
+    expect(describeDeleteErrors(new PrefixDeleteError('a/', errors))).toHaveLength(2)
+    expect(describeDeleteErrors(new Error('network'))).toEqual([{ message: 'network' }])
+    expect(describeDeleteErrors('oops')).toEqual([{ message: 'oops' }])
   })
 })
 
