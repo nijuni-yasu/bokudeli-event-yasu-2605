@@ -6,6 +6,7 @@ import { getConfigGlobal } from './stores/config.js'
 import { getCommunity } from './stores/community.js'
 import { getEventInCommunity } from './stores/event.js'
 import { createModuleLogger } from './utils/logger.js'
+import { copyStorageImageWithOriginal } from './utils/storageImageCopy.js'
 
 const logger = createModuleLogger('copyCommunityCoverToEvent')
 
@@ -62,7 +63,7 @@ export const copyCommunityCoverToEvent = onCall<CopyCommunityCoverToEventRequest
   }
 
   try {
-    await srcFile.copy(dstPath)
+    await copyStorageImageWithOriginal(bucket, srcPath, dstPath)
   } catch (error) {
     logger.error('Failed to copy community cover to event', { error, srcPath, dstPath, communityId, eventId })
     throw new HttpsError('internal', 'Failed to copy community cover image')

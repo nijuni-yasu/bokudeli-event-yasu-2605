@@ -1,0 +1,190 @@
+import { onObjectDeleted, onObjectFinalized } from 'firebase-functions/v2/storage'
+import { getStorage } from 'firebase-admin/storage'
+import { getOriginalImageStoragePath } from '@shokujii/common/utils/storagePaths.js'
+import { createModuleLogger } from './utils/logger.js'
+import { inspectImage, optimizeImage, type ImageInspection } from './utils/image.js'
+import {
+  IMAGE_PROCESSED_METADATA_KEY,
+  IMAGE_PROCESSED_VERSION,
+  findImageResizeTarget,
+} from './utils/imageResizeTargets.js'
+import {
+  isSkippedImageContentType,
+  planImageProcessing,
+  shouldDeleteOriginalImage,
+  shouldReplaceWithOptimized,
+} from './utils/storageImageResizePlan.js'
+
+const logger = createModuleLogger('storageImageResize')
+
+const hasErrorCode = (error: unknown, code: number): boolean =>
+  typeof error === 'object' && error != null && 'code' in error && error.code === code
+
+/**
+ * 対象パスの画像を同じパスに上書きリサイズし、元画像を `_originals/` に退避する。
+ * 対象・上限・cacheControl は utils/imageResizeTargets.ts。仕様: documents/実装メモ/Storage画像のリサイズ.md
+ *
+ * 1 つの処理（リサイズ）をパスごとの設定値で動かすため、1 関数にまとめている（README の Storage トリガー方針参照）。
+ * 上書き保存で再発火するが、customMetadata の処理済みマーカーで即 return する。
+ */
+export const resizeStorageImage = onObjectFinalized(
+  // 1 枚最大 10MB（チャット添付）をデコードするため、メモリに対して同時実行数を絞る
+  { region: 'asia-northeast1', memory: '2GiB', cpu: 1, concurrency: 4, timeoutSeconds: 120 },
+  async (event) => {
+    const object = event.data
+    const target = findImageResizeTarget(object.name)
+    if (target == null || object.metadata?.[IMAGE_PROCESSED_METADATA_KEY] === IMAGE_PROCESSED_VERSION) {
+      // 対象外・処理済みは頻繁に起きるのでログを出さない
+      return
+    }
+
+    const bucket = getStorage().bucket(object.bucket)
+    // 処理中に再アップロードされた場合に古い内容で上書きしないよう、世代を固定して読み書きする
+    const sourceFile = bucket.file(object.name, { generation: object.generation })
+    const file = bucket.file(object.name)
+    const processedMetadata = { ...object.metadata, [IMAGE_PROCESSED_METADATA_KEY]: IMAGE_PROCESSED_VERSION }
+    const logContext = { path: object.name, kind: target.kind, generation: object.generation }
+
+    const markOnly = async (reason: string): Promise<void> => {
+      try {
+        await file.setMetadata(
+          { cacheControl: target.cacheControl, metadata: processedMetadata },
+          { ifGenerationMatch: object.generation, ifMetagenerationMatch: object.metageneration },
+        )
+      } catch (error) {
+        if (hasErrorCode(error, 412)) {
+          logger.info('Object changed during processing; skipped marking', logContext)
+          return
+        }
+        throw error
+      }
+      logger.info('Marked image without rewriting', { ...logContext, reason })
+    }
+
+    if (isSkippedImageContentType(object.contentType)) {
+      await markOnly('skippedContentType')
+      return
+    }
+
+    let imageBuffer: Buffer
+    try {
+      const [buffer] = await sourceFile.download()
+      imageBuffer = buffer
+    } catch (error) {
+      if (hasErrorCode(error, 404)) {
+        logger.info('Object no longer exists', logContext)
+        return
+      }
+      throw error
+    }
+
+    let inspection: ImageInspection
+    try {
+      inspection = await inspectImage(imageBuffer)
+    } catch (error) {
+      // 画像として読めないファイルは書き換えない。backfill で毎回拾わないようマーカーだけ付ける
+      logger.warn('Failed to read image; leaving it as is', { ...logContext, error })
+      await markOnly('unreadable')
+      return
+    }
+
+    const plan = planImageProcessing({ inspection, byteSize: object.size, maxSize: target.maxSize })
+    if (plan.action === 'markOnly') {
+      await markOnly(plan.reason)
+      return
+    }
+
+    const optimized = await optimizeImage(imageBuffer, target.maxSize, plan.format)
+    if (
+      !shouldReplaceWithOptimized({
+        needsResize: plan.needsResize,
+        originalByteSize: object.size,
+        optimizedByteSize: optimized.length,
+      })
+    ) {
+      await markOnly('notSmaller')
+      return
+    }
+
+    // 元画像を先に退避する。上書きに失敗しても、次の世代の処理で退避し直される
+    await sourceFile.copy(bucket.file(getOriginalImageStoragePath(object.name)))
+
+    try {
+      await file.save(optimized, {
+        resumable: false,
+        metadata: {
+          contentType: object.contentType ?? `image/${plan.format}`,
+          cacheControl: target.cacheControl,
+          metadata: processedMetadata,
+        },
+        preconditionOpts: { ifGenerationMatch: object.generation },
+      })
+    } catch (error) {
+      if (hasErrorCode(error, 412)) {
+        logger.info('Object changed during processing; skipped overwrite', logContext)
+        return
+      }
+      throw error
+    }
+
+    logger.info('Resized image', {
+      ...logContext,
+      format: plan.format,
+      width: inspection.width,
+      height: inspection.height,
+      beforeBytes: object.size,
+      afterBytes: optimized.length,
+    })
+  },
+)
+
+/**
+ * 対象パスの画像が削除されたら、`_originals/` に退避した元画像も削除する。
+ *
+ * 上書き（再アップロード・リサイズ保存・コピー）でも旧世代の削除イベントが届くため、
+ * 本体がまだ存在する場合と、削除より後に退避し直された元画像は消さない。
+ */
+export const deleteStorageImageOriginal = onObjectDeleted(
+  { region: 'asia-northeast1', memory: '256MiB' },
+  async (event) => {
+    const object = event.data
+    if (findImageResizeTarget(object.name) == null) {
+      return
+    }
+
+    const bucket = getStorage().bucket(object.bucket)
+    const [exists] = await bucket.file(object.name).exists()
+    if (exists) {
+      return
+    }
+
+    const originalFile = bucket.file(getOriginalImageStoragePath(object.name))
+    let originalUpdatedAt: string | undefined
+    let originalGeneration: string | number | undefined
+    try {
+      const [metadata] = await originalFile.getMetadata()
+      originalUpdatedAt = metadata.updated
+      originalGeneration = metadata.generation
+    } catch (error) {
+      if (hasErrorCode(error, 404)) {
+        return
+      }
+      throw error
+    }
+
+    if (!shouldDeleteOriginalImage({ originalUpdatedAt, deletedAt: event.time })) {
+      return
+    }
+
+    try {
+      await originalFile.delete({ ignoreNotFound: true, ifGenerationMatch: originalGeneration })
+    } catch (error) {
+      if (hasErrorCode(error, 412)) {
+        // 確認後に退避し直された（再アップロード・コピー）ので残す
+        return
+      }
+      throw error
+    }
+    logger.info('Deleted original image', { path: object.name })
+  },
+)

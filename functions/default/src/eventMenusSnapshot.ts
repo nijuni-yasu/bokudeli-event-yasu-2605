@@ -2,6 +2,7 @@ import { onDocumentWritten } from 'firebase-functions/v2/firestore'
 import { getFirestore, Timestamp } from 'firebase-admin/firestore'
 import { getStorage } from 'firebase-admin/storage'
 import { createModuleLogger } from './utils/logger.js'
+import { copyStorageImageWithOriginal } from './utils/storageImageCopy.js'
 import { getPartner } from './stores/partner.js'
 import { getEventInCommunity } from './stores/event.js'
 import {
@@ -93,7 +94,7 @@ export const savePartnerMenusToEventMenus = async (
         return
       }
       try {
-        await bucket.file(srcPath).copy(destPath)
+        await copyStorageImageWithOriginal(bucket, srcPath, destPath)
       } catch (error) {
         logger.error('Failed to copy menu image', {
           menuId: eventMenu.menu_id,
