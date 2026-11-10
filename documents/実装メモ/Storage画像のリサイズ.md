@@ -1,0 +1,65 @@
+# Storage 画像のリサイズ
+
+Issue: #820（親）/ #448 / #449 / #450 / #2498 / #2499、既存画像の backfill: #2500
+
+## 1. 方式
+
+Functions の Storage トリガーが、アップロードされた画像を**同じパスに上書きリサイズ**し、元画像を **`_originals/<元のパス>`** に退避する。
+
+- URL が変わらないため、表示側（`convertStoragePathToURL`）・メール / LINE / OGP / フライヤー・Firestore は変更しない
+- 縮小版を別ファイルで作る方式（srcset 等）は採用しなかった。表示側の差し替え範囲が広く、アップロード直後に縮小版が無い間の扱いも必要になるため
+- 元画像を残しているので、将来 srcset / 複数サイズ / Firestore への画像メタデータ保持などに作り直す場合も、`_originals/` からバッチで再生成できる
+
+## 2. 対象と設定
+
+正本は `functions/default/src/utils/imageResizeTargets.ts`。
+
+| 種類 | パス | 長辺上限 | cacheControl |
+|---|---|---:|---|
+| イベントカバー | `communities/{c}/events/{e}/cover` | 1600 | `public, max-age=3600` |
+| イベントメニュー画像 | `communities/{c}/events/{e}/menus/{m}/image` | 800 | `public, max-age=3600` |
+| コミュニティアイコン | `communities/{c}/community/icon` | 400 | `public, max-age=3600` |
+| コミュニティカバー | `communities/{c}/community/cover` | 1600 | `public, max-age=3600` |
+| コミュニティアルバム | `communities/{c}/album_items/{id}` | 1600 | `public, max-age=3600` |
+| 店舗カバー | `partners/{p}/shops/{s}/cover` | 1600 | `public, max-age=3600` |
+| 店舗メニュー画像 | `partners/{p}/menus/{m}/image` | 800 | `public, max-age=3600` |
+| チャット添付 | `chat_rooms/{r}/{msg}/{att}` | 1600 | `private, max-age=86400` |
+
+対象外: ユーザーアイコン（`generateUserImageThumbnail` で縮小版を生成済み）、TinyMCE 画像（クライアントで縮小済み）、エンタープライズの画像。
+
+### cacheControl
+
+- 公開画像は固定パスに上書きされるため、差し替えが閲覧者に遅れて見えないよう 1 時間に留める。URL にバージョンを付けて長くするキャッシュバスティングは #2303 で扱う
+- チャット添付はメンバー限定 read のため、共有キャッシュに載らないよう `private`。パスは追記のみで上書きされないため 1 日にしている
+
+## 3. 処理（`resizeStorageImage`）
+
+1. 対象パスでない、または customMetadata `image_processed` が `v1` なら何もしない（上書き保存による再発火もここで止まる）
+2. contentType が GIF / APNG なら、cacheControl とマーカーだけ付ける
+3. 画像を読み、次で判定する（`utils/storageImageResizePlan.ts`）
+   - JPEG / PNG / WebP 以外、またはアニメーション → マーカーだけ
+   - 長辺が上限を超える → 縮小
+   - 上限以下でも 1MB を超える → 同じ寸法で再エンコード（小さくならなければ置き換えない）
+   - それ以外 → マーカーだけ
+4. 書き換える場合は、元画像を `_originals/` にコピーしてから、同じ形式で上書き保存する
+   - JPEG は quality 80（mozjpeg）、PNG は compressionLevel 9、WebP は quality 80
+   - 形式は変えない（メールの WebP 非対応、チャットの `content_type` とのずれを避ける）
+   - EXIF Orientation はピクセルに反映し、EXIF（位置情報を含む）は書き出さない
+   - 処理中に再アップロードされた場合は、世代の前提条件（`ifGenerationMatch`）で上書きしない
+
+マーカーの値を上げる（`v2`）と、方針変更後に既存画像を再処理できる。
+
+## 4. 元画像の扱い
+
+- `_originals/` は Storage Rules のどの `match` にも当たらないため、クライアントからは読み書きできない（Admin SDK のみ）
+- 元ファイルが削除されたら `deleteStorageImageOriginal`（`onObjectDeleted`）が `_originals/` 側も削除する。上書きでも旧世代の削除イベントが届くため、次の場合は消さない
+  - 本体がまだ存在する
+  - 元画像の更新日時が削除イベントより後（再アップロードやコピーで退避し直された）
+- `eventCopy` / `copyCommunityCoverToEvent` / `eventMenusSnapshot` は `copyStorageImageWithOriginal`（`utils/storageImageCopy.ts`）で、本体と元画像を一緒にコピーする
+
+## 5. 既存画像（backfill）
+
+`bokudeli-event-batch` の task で、対象パスにあってマーカーが無いファイルを**自分自身にコピー（rewrite）**し、`resizeStorageImage` を再発火させる。リサイズ処理をバッチ側に複製しないため。手順は batch リポジトリの runbook を参照（#2500）。
+
+- 対象パスのパターンは batch 側にも複製している。`imageResizeTargets.ts` を変えたら batch 側も更新する
+- Functions を対象環境にデプロイしてから実行する（実行中の新規アップロードも漏れない）
