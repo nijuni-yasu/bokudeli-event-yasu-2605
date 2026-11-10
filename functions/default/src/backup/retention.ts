@@ -177,16 +177,147 @@ const hasFirestoreExportMetadata = async (bucketName: string, folderPrefix: stri
   return exists
 }
 
-const deletePrefixRecursive = async (bucketName: string, prefix: string, dryRun: boolean): Promise<void> => {
+/** フォルダ内の一部ファイルを削除できなかったことを表す。causes にファイルごとのエラーを持つ */
+export class PrefixDeleteError extends Error {
+  readonly causes: unknown[]
+
+  constructor(prefix: string, causes: unknown[]) {
+    super(`Failed to delete ${causes.length} file(s) under ${prefix}`)
+    this.name = 'PrefixDeleteError'
+    this.causes = causes
+  }
+}
+
+export type DeleteErrorDetail = { message: string; code?: number | string }
+
+/**
+ * 削除失敗をログ用に展開する。
+ * deleteFiles({ force: true }) はファイル単位の失敗を配列で投げ、message を持たないため、そのままでは原因が残らない。
+ */
+export const describeDeleteErrors = (error: unknown): DeleteErrorDetail[] => {
+  const causes = error instanceof PrefixDeleteError ? error.causes : Array.isArray(error) ? error : [error]
+  return causes.map((cause) => {
+    const message = cause instanceof Error ? cause.message : String(cause)
+    if (typeof cause === 'object' && cause != null && 'code' in cause) {
+      const code = cause.code
+      if (typeof code === 'number' || typeof code === 'string') {
+        return { message, code }
+      }
+    }
+    return { message }
+  })
+}
+
+const DELETE_CONCURRENCY = 10
+
+/**
+ * lastFileName 以外を消し終えてから lastFileName を消す。
+ * 途中で失敗したら lastFileName（Firestore export のメタデータ）を残し、次回の実行で再び削除対象にする。
+ */
+export const deleteFilesWithMarkerLast = async (
+  prefix: string,
+  fileNames: string[],
+  lastFileName: string,
+  deleteFile: (fileName: string) => Promise<unknown>,
+): Promise<void> => {
+  const others = fileNames.filter((name) => name !== lastFileName)
+  const causes: unknown[] = []
+  for (let i = 0; i < others.length; i += DELETE_CONCURRENCY) {
+    const results = await Promise.allSettled(others.slice(i, i + DELETE_CONCURRENCY).map(deleteFile))
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        causes.push(result.reason)
+      }
+    }
+  }
+  if (causes.length > 0) {
+    throw new PrefixDeleteError(prefix, causes)
+  }
+  if (fileNames.includes(lastFileName)) {
+    try {
+      await deleteFile(lastFileName)
+    } catch (error) {
+      throw new PrefixDeleteError(prefix, [error])
+    }
+  }
+}
+
+export type PrefixDeleteFailure = { prefix: string; error: unknown }
+
+/**
+ * 1 フォルダの削除に失敗しても残りを続け、失敗したフォルダを返す。
+ * onFailure は失敗の直後に呼ぶ。後続の削除中にタイムアウトしても、先に起きた失敗はログに残る。
+ * フォルダ内の一覧取得の失敗も、そのフォルダの削除失敗として扱う（メタデータが残るため翌日に再試行される）。
+ */
+export const deletePrefixesContinuingOnFailure = async (
+  prefixes: string[],
+  deletePrefix: (prefix: string) => Promise<void>,
+  onFailure: (failure: PrefixDeleteFailure) => void,
+): Promise<PrefixDeleteFailure[]> => {
+  const failures: PrefixDeleteFailure[] = []
+  for (const prefix of prefixes) {
+    try {
+      await deletePrefix(prefix)
+    } catch (error) {
+      const failure = { prefix, error }
+      onFailure(failure)
+      failures.push(failure)
+    }
+  }
+  return failures
+}
+
+/** Firestore export のフォルダを、メタデータを最後にして削除する（export 1 件のファイル数は少ないため一覧してから消す） */
+const deleteFirestoreExportFolder = async (bucketName: string, prefix: string, dryRun: boolean): Promise<void> => {
   if (dryRun) {
     logger.info('Retention dry-run: would delete prefix', { bucketName, prefix })
     return
   }
-  await new Storage().bucket(bucketName).deleteFiles({ prefix, force: true })
+  const bucket = new Storage().bucket(bucketName)
+  const [files] = await bucket.getFiles({ prefix })
+  await deleteFilesWithMarkerLast(
+    prefix,
+    files.map((file) => file.name),
+    buildFirestoreExportMetadataPath(prefix),
+    // lifecycle rule（daily/ の日数削除）と重なって先に消えたファイルは失敗に数えない
+    (fileName) => bucket.file(fileName).delete({ ignoreNotFound: true }),
+  )
   logger.info('Deleted backup prefix', { bucketName, prefix })
 }
 
-const cleanupFirestoreTier = async (bucketName: string, tier: BackupTier, dryRun: boolean): Promise<void> => {
+/** Storage バックアップのフォルダを削除する。ファイル数が多いため deleteFiles のストリーム削除を使う */
+const deleteStorageBackupFolder = async (bucketName: string, prefix: string, dryRun: boolean): Promise<void> => {
+  if (dryRun) {
+    logger.info('Retention dry-run: would delete prefix', { bucketName, prefix })
+    return
+  }
+  try {
+    await new Storage().bucket(bucketName).deleteFiles({ prefix, force: true })
+  } catch (error) {
+    throw new PrefixDeleteError(prefix, Array.isArray(error) ? error : [error])
+  }
+  logger.info('Deleted backup prefix', { bucketName, prefix })
+}
+
+/** 失敗したフォルダをログに残し、件数を数える */
+const deleteAndRecordFailures = async (
+  bucketName: string,
+  prefixes: string[],
+  deletePrefix: (prefix: string) => Promise<void>,
+  failedPrefixes: string[],
+): Promise<void> => {
+  await deletePrefixesContinuingOnFailure(prefixes, deletePrefix, ({ prefix, error }) => {
+    logger.error('Failed to delete backup prefix', { bucketName, prefix, errors: describeDeleteErrors(error) })
+    failedPrefixes.push(`${bucketName}/${prefix}`)
+  })
+}
+
+const cleanupFirestoreTier = async (
+  bucketName: string,
+  tier: BackupTier,
+  dryRun: boolean,
+  failedPrefixes: string[],
+): Promise<void> => {
   const tierPrefix = `${tier}/`
   const prefixes = await listFolderPrefixes(bucketName, tierPrefix)
   const entries: RetentionEntry[] = []
@@ -204,12 +335,19 @@ const cleanupFirestoreTier = async (bucketName: string, tier: BackupTier, dryRun
   }
 
   const toDelete = selectFirestoreExportPrefixesToDelete(entries, FIRESTORE_RETENTION[tier])
-  for (const prefix of toDelete) {
-    await deletePrefixRecursive(bucketName, prefix, dryRun)
-  }
+  await deleteAndRecordFailures(
+    bucketName,
+    toDelete,
+    (prefix) => deleteFirestoreExportFolder(bucketName, prefix, dryRun),
+    failedPrefixes,
+  )
 }
 
-const cleanupLegacyFirestoreRootExports = async (bucketName: string, dryRun: boolean): Promise<void> => {
+const cleanupLegacyFirestoreRootExports = async (
+  bucketName: string,
+  dryRun: boolean,
+  failedPrefixes: string[],
+): Promise<void> => {
   const rootPrefixes = await listFolderPrefixes(bucketName, '')
   const legacyPrefixes = rootPrefixes.filter(
     (prefix) => !TIER_PREFIXES.some((tier) => prefix === `${tier}/` || prefix.startsWith(`${tier}/`)),
@@ -228,9 +366,12 @@ const cleanupLegacyFirestoreRootExports = async (bucketName: string, dryRun: boo
   }
 
   const toDelete = selectFirestoreExportPrefixesToDelete(entries, FIRESTORE_RETENTION.daily)
-  for (const prefix of toDelete) {
-    await deletePrefixRecursive(bucketName, prefix, dryRun)
-  }
+  await deleteAndRecordFailures(
+    bucketName,
+    toDelete,
+    (prefix) => deleteFirestoreExportFolder(bucketName, prefix, dryRun),
+    failedPrefixes,
+  )
 }
 
 const hasStorageBackupSuccessMarker = async (bucketName: string, runPrefix: string): Promise<boolean> => {
@@ -249,10 +390,16 @@ const hasLegacyStorageBackupContent = async (bucketName: string, runPrefix: stri
   return files.length > 0
 }
 
-const cleanupStorageTier = async (bucketName: string, tier: BackupTier, dryRun: boolean): Promise<void> => {
+const cleanupStorageTier = async (
+  bucketName: string,
+  tier: BackupTier,
+  dryRun: boolean,
+  failedPrefixes: string[],
+): Promise<void> => {
   const tierPrefix = `${tier}/`
   const prefixes = await listFolderPrefixes(bucketName, tierPrefix)
   const entries: RetentionEntry[] = []
+  const incompleteRunPrefixes: string[] = []
 
   const nowIso = DateTime.now().setZone(BACKUP_TIMEZONE).toISO() ?? ''
   const currentPeriodSortKey = formatBackupDateLabel(tier, nowIso)
@@ -272,7 +419,7 @@ const cleanupStorageTier = async (bucketName: string, tier: BackupTier, dryRun: 
         continue
       }
       logger.warn('Deleting incomplete Storage backup run', { prefix })
-      await deletePrefixRecursive(bucketName, prefix, dryRun)
+      incompleteRunPrefixes.push(prefix)
       continue
     }
 
@@ -285,10 +432,13 @@ const cleanupStorageTier = async (bucketName: string, tier: BackupTier, dryRun: 
     entries.push({ prefix, sortKey })
   }
 
-  const toDelete = selectPrefixesToDelete(entries, STORAGE_RETENTION[tier])
-  for (const prefix of toDelete) {
-    await deletePrefixRecursive(bucketName, prefix, dryRun)
-  }
+  const toDelete = [...incompleteRunPrefixes, ...selectPrefixesToDelete(entries, STORAGE_RETENTION[tier])]
+  await deleteAndRecordFailures(
+    bucketName,
+    toDelete,
+    (prefix) => deleteStorageBackupFolder(bucketName, prefix, dryRun),
+    failedPrefixes,
+  )
 }
 
 export const isNotFoundError = (error: unknown): boolean =>
@@ -329,14 +479,21 @@ export const runBackupRetentionCleanup = async (): Promise<void> => {
     logger.warn('Storage backup bucket not found; skipping Storage retention', { storageBucketName })
   }
 
+  // 1 フォルダの削除に失敗しても残りを続け、最後にまとめて失敗として扱う（#2502）
+  const failedPrefixes: string[] = []
+
   for (const tier of TIER_PREFIXES) {
-    await cleanupFirestoreTier(firestoreBucketName, tier, dryRun)
+    await cleanupFirestoreTier(firestoreBucketName, tier, dryRun, failedPrefixes)
     if (storageBucketExists) {
-      await cleanupStorageTier(storageBucketName, tier, dryRun)
+      await cleanupStorageTier(storageBucketName, tier, dryRun, failedPrefixes)
     }
   }
 
-  await cleanupLegacyFirestoreRootExports(firestoreBucketName, dryRun)
+  await cleanupLegacyFirestoreRootExports(firestoreBucketName, dryRun, failedPrefixes)
 
-  logger.info('Backup retention cleanup finished', { dryRun })
+  logger.info('Backup retention cleanup finished', { dryRun, failedCount: failedPrefixes.length })
+
+  if (failedPrefixes.length > 0) {
+    throw new Error(`Backup retention cleanup failed to delete ${failedPrefixes.length} prefix(es)`)
+  }
 }
