@@ -397,7 +397,7 @@ Firestore `exportDocuments` は **非同期**（Function が return しても ex
 3. クリーンアップ Job を dry-run で実行し、**当日分が削除対象に含まれない**ことを確認
 4. 月次 1 日・日曜（週次と日次が重なる日）の **export 本数と GCS 書き込み時間**を確認
 
-**実装済み対策:** `firestoreExport.ts` で operation 完了まで待機。クリーンアップは 4:00 JST、`<フォルダ>/<フォルダ名>.overall_export_metadata` がある prefix のみ削除（timeout 1800 秒）。`{PROJECT}-storage-backups` が無い環境では Storage 側をスキップし、Firestore 側だけ削除する（#2486）。`BACKUP_RETENTION_DRY_RUN=true` で初回 dry-run。
+**実装済み対策:** `firestoreExport.ts` で operation 完了まで待機。クリーンアップは 4:00 JST、`<フォルダ>/<フォルダ名>.overall_export_metadata` がある prefix のみ削除（timeout 1800 秒）。`{PROJECT}-storage-backups` が無い環境では Storage 側をスキップし、Firestore 側だけ削除する（#2486）。1 つの prefix の削除に失敗しても残りの削除を続け、失敗した時点で、その prefix とファイルごとのエラー（message / code）を ERROR で記録し（prefix 内の一覧取得の失敗も同じ扱い）、最後に失敗件数を含む例外で実行を失敗にする。Firestore export はメタデータ以外を消し終えてから最後にメタデータを消すため、途中で失敗した prefix は翌日の実行で再び削除対象になる（#2502）。`BACKUP_RETENTION_DRY_RUN=true` で初回 dry-run。
 
 **本番適用前:** [検証記録](./02_firestoreとstorageの自動バックアップ_検証記録.md) 4 章の手順で dry-run を実施すること。
 
