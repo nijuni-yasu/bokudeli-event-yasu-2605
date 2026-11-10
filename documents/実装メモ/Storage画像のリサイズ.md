@@ -37,11 +37,14 @@ Functions の Storage トリガーが、アップロードされた画像を**�
 1. 対象パスでない、または customMetadata `image_processed` が `v1` なら何もしない（上書き保存による再発火もここで止まる）
 2. contentType が GIF / APNG なら、cacheControl とマーカーだけ付ける
 3. 画像を読み、次で判定する（`utils/storageImageResizePlan.ts`）
-   - JPEG / PNG / WebP 以外、またはアニメーション → マーカーだけ
+   - JPEG / PNG / WebP 以外、またはアニメーション → マーカーだけ（`image/png` で上がった APNG も acTL チャンクで判定する）
    - 長辺が上限を超える → 縮小
    - 上限以下でも 1MB を超える → 同じ寸法で再エンコード（小さくならなければ置き換えない）
    - それ以外 → マーカーだけ
+   - マーカーだけ付けるときは、前の世代で退避した元画像（本体の作成時刻より前のもの）を削除する。この世代では本体そのものが元画像のため
 4. 書き換える場合は、元画像を `_originals/` にコピーしてから、同じ形式で上書き保存する
+   - 退避コピーでは Firebase のダウンロードトークン（`firebaseStorageDownloadTokens`）を除く。残すと、公開画像のメタデータから得たトークンで `_originals/` を読めてしまう
+   - contentType は再エンコードした形式から決める（アップロード時の `application/octet-stream` 等を引き継がない）
    - JPEG は quality 80（mozjpeg）、PNG は compressionLevel 9、WebP は quality 80
    - 形式は変えない（メールの WebP 非対応、チャットの `content_type` とのずれを避ける）
    - EXIF Orientation はピクセルに反映し、EXIF（位置情報を含む）は書き出さない
