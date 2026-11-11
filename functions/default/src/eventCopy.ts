@@ -18,6 +18,7 @@ import { isEnterpriseEvent } from './utils/enterpriseMail.js'
 import { assertEnterpriseEventPaymentAllowed } from './utils/enterpriseSubsidyOrders.js'
 import { EventFormConfig } from '@shokujii/common/schemas/EventFormConfig.js'
 import { getEventFormConfig, saveEventFormConfig } from './stores/form.js'
+import { copyStorageImageWithOriginal } from './utils/storageImageCopy.js'
 
 const logger = createModuleLogger('eventCopy')
 
@@ -44,7 +45,7 @@ const copyEventImage = async (srcEvent: ShokujiiEvent, newEventId: string) => {
   const destPath = getEventCoverStoragePath(srcEvent.community_id, newEventId)
   const bucket = getStorage().bucket()
   // srcPath が存在しなかった場合のエラーハンドリングは呼び出し元で行う
-  return await bucket.file(srcPath).copy(destPath)
+  await copyStorageImageWithOriginal(bucket, srcPath, destPath)
 }
 
 /**

@@ -53,6 +53,18 @@ export function getUserImageStoragePath(userId: string, thumbnailSize?: 'small' 
   return thumbnailSize == null ? `users/${userId}/avatar` : `users/${userId}/avatar_thumb_${thumbnailSize}`
 }
 
+/**
+ * リサイズ前の元画像を退避する prefix（末尾スラッシュ付き）。
+ * Storage Rules に match しないため、クライアントからは読み書きできない（Admin SDK のみ）。
+ * 仕様: documents/実装メモ/Storage画像のリサイズ.md
+ */
+export const ORIGINAL_IMAGE_STORAGE_PREFIX = '_originals/'
+
+/** 元のパスに対応する退避先のパス（例: `communities/c1/community/icon` → `_originals/communities/c1/community/icon`） */
+export function getOriginalImageStoragePath(storagePath: string): string {
+  return `${ORIGINAL_IMAGE_STORAGE_PREFIX}${storagePath}`
+}
+
 export function getEnterpriseLogoStoragePath(enterpriseId: string): string {
   return `enterprises/${enterpriseId}/logo/company-logo.png`
 }

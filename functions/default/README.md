@@ -29,6 +29,8 @@ functions v2 より snake_case が使えなくなったためです。kebab-case
 - ファイルパスが自分の責務に合致しない場合は即座に `return` する
 - 冪等性を保つ（同じファイルで複数回実行されても安全）
 
+同じ処理をパスごとの設定値（上限サイズ等）だけ変えて適用する場合は、1 関数にまとめてよい（例: `storageImageResize.ts` の `resizeStorageImage`。対象パスと設定は `utils/imageResizeTargets.ts`）。アップロードのたびに起動する関数の数を増やさないためである。
+
 ## Project Setup
 
 1. 依存関係のインストール  
