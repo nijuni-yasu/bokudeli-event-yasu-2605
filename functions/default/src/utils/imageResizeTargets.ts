@@ -11,12 +11,19 @@ const PUBLIC_CACHE_CONTROL = 'public, max-age=3600'
 /** メンバー限定 read の画像。共有キャッシュに載せないため private。パスは追記のみで上書きされない */
 const PRIVATE_CACHE_CONTROL = 'private, max-age=86400'
 
-/** 処理済みを示す customMetadata のキーと値。方針を変えて再処理するときは値を上げる */
+/**
+ * 処理済みを示す customMetadata のキーと値。
+ * 値を上げるだけでは再処理に使えない（縮小済みの本体で `_originals/` を上書きし、本当の元画像を失う）。
+ * 方針を変えて再処理するときは、`_originals/` を入力にする手順を別途用意する（実装メモ §3 参照）
+ */
 export const IMAGE_PROCESSED_METADATA_KEY = 'image_processed'
 export const IMAGE_PROCESSED_VERSION = 'v1'
 
 /** 長辺が上限以下でも、これを超えるサイズなら同寸で再エンコードする */
 export const IMAGE_RECOMPRESS_THRESHOLD_BYTES = 1024 * 1024
+
+/** これを超えるファイルは読まずにマーカーだけ付ける（メモリ不足でインスタンスごと落ちないように）。チャット添付の上限は 10MB */
+export const IMAGE_MAX_INPUT_BYTES = 30 * 1024 * 1024
 
 export type ImageResizeTargetKind =
   | 'eventCover'

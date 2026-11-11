@@ -5,6 +5,7 @@ import { getOriginalImageStoragePath } from '@shokujii/common/utils/storagePaths
 import { createModuleLogger } from './utils/logger.js'
 import { getImageMimeType, inspectImage, optimizeImage, type ImageInspection } from './utils/image.js'
 import {
+  IMAGE_MAX_INPUT_BYTES,
   IMAGE_PROCESSED_METADATA_KEY,
   IMAGE_PROCESSED_VERSION,
   findImageResizeTarget,
@@ -90,8 +91,11 @@ export const resizeStorageImage = onObjectFinalized(
      * 書き換えずに cacheControl とマーカーだけ付ける。
      * この世代の元画像は本体そのものなので、前の世代で退避した元画像が残っていれば消す
      * （残すとコピー処理で本体と別の画像がセットで複製され、元画像からの再生成で別の画像に戻る）。
+     * 消してからマーカーを付ける。逆順だと、削除が一時エラーで落ちたときにマーカーだけ残り、食い違いが固定される。
+     * 時刻と世代の条件があるため、この世代より新しい退避は消さない。
      */
     const markOnly = async (reason: string): Promise<void> => {
+      const deletedStaleOriginal = await deleteStaleOriginalImage(bucket, object.name, object.timeCreated)
       try {
         await file.setMetadata(
           { cacheControl: target.cacheControl, metadata: processedMetadata },
@@ -104,12 +108,17 @@ export const resizeStorageImage = onObjectFinalized(
         }
         throw error
       }
-      const deletedStaleOriginal = await deleteStaleOriginalImage(bucket, object.name, object.timeCreated)
       logger.info('Marked image without rewriting', { ...logContext, reason, deletedStaleOriginal })
     }
 
     if (isSkippedImageContentType(object.contentType)) {
       await markOnly('skippedContentType')
+      return
+    }
+
+    if (object.size > IMAGE_MAX_INPUT_BYTES) {
+      // communities/ と partners/ は Rules にサイズ上限が無い。巨大なファイルでメモリ不足にならないよう読まない
+      await markOnly('tooLarge')
       return
     }
 
@@ -141,7 +150,16 @@ export const resizeStorageImage = onObjectFinalized(
       return
     }
 
-    const optimized = await optimizeImage(imageBuffer, target.maxSize, plan.format)
+    let optimized: Buffer
+    try {
+      optimized = await optimizeImage(imageBuffer, target.maxSize, plan.format)
+    } catch (error) {
+      // ヘッダは読めても本体が壊れている（末尾が欠けた JPEG 等）と全体のデコードで失敗する。
+      // マーカーを付けないと backfill のたびに拾い直されるため、書き換えずにマーカーだけ付ける
+      logger.warn('Failed to decode image; leaving it as is', { ...logContext, error })
+      await markOnly('undecodable')
+      return
+    }
     if (
       !shouldReplaceWithOptimized({
         needsResize: plan.needsResize,
@@ -155,10 +173,21 @@ export const resizeStorageImage = onObjectFinalized(
 
     // 元画像を先に退避する。上書きに失敗しても、次の世代の処理で退避し直される。
     // 世代を固定しているため、上書き済みの古い世代の処理が遅れて来ても、コピーは 404 で失敗し退避先を上書きしない
-    await sourceFile.copy(bucket.file(getOriginalImageStoragePath(object.name)), {
-      contentType: object.contentType,
-      metadata: buildOriginalImageCustomMetadata(object.metadata),
-    })
+    try {
+      // 本文を指定した copy（rewrite）は元の編集可能メタデータを引き継がないため、必要なものを明示する
+      await sourceFile.copy(bucket.file(getOriginalImageStoragePath(object.name)), {
+        contentType: object.contentType,
+        contentEncoding: object.contentEncoding,
+        contentDisposition: object.contentDisposition,
+        metadata: buildOriginalImageCustomMetadata(object.metadata),
+      })
+    } catch (error) {
+      if (hasErrorCode(error, 404)) {
+        logger.info('Object was replaced before backing up; skipped', logContext)
+        return
+      }
+      throw error
+    }
 
     try {
       await file.save(optimized, {

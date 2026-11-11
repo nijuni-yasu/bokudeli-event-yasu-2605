@@ -93,6 +93,13 @@ describe('optimizeImage', () => {
     expect([result.width, result.height]).toEqual([300, 200])
   })
 
+  it('末尾が欠けた JPEG は、ヘッダは読めても縮小で例外を投げる（トリガーは undecodable としてマーカーだけ付ける）', async () => {
+    const buffer = await createImage(2000, 1000, 'jpeg')
+    const truncated = buffer.subarray(0, Math.floor(buffer.length / 2))
+    await expect(inspectImage(truncated)).resolves.toMatchObject({ format: 'jpeg', width: 2000 })
+    await expect(optimizeImage(truncated, 800, 'jpeg')).rejects.toThrow()
+  })
+
   it('EXIF Orientation をピクセルに反映し、EXIF は書き出さない', async () => {
     const buffer = await sharp(await createImage(400, 200, 'jpeg'))
       .withMetadata({ orientation: 6 })
