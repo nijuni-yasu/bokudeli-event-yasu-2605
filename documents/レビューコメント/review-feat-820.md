@@ -12,6 +12,14 @@
 | [x] | RC-6 | 4523530273 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 💾 データ | 🔧 微修正 | S | リサイズ済み画像をリサイズ不要の画像に差し替えると、旧元画像が残る<br>`storageImageResize.ts:94` の `markOnly` 分岐。削除トリガーも本体が存在するため消さない<br>イベント複製やメニュースナップショットで本体と別の元画像がコピーされる<br>RC-3 と同じ修正（`markOnly` で古い世代の退避を削除）で解消した |
 | [x] | RC-7 | 4523530260 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | S | 元画像の退避コピーで Firebase のダウンロードトークンも引き継がれる<br>`storageImageResize.ts:110` の `sourceFile.copy`<br>公開画像のメタデータから得たトークンで、Rules 上は非公開の `_originals/`（EXIF・位置情報が残る）を読める<br>退避コピー時に customMetadata から `firebaseStorageDownloadTokens` を除いた |
 | [x] | RC-8 | 4523530280 | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 📑 仕様書, 🐛 実害 | 🔧 微修正 | S | `image/png` としてアップロードされた APNG を静止画として扱い、縮小でアニメーションが失われる<br>`utils/image.ts:56` の `inspectImage`。sharp の `pages` は APNG に対応しない<br>チャット添付等の APNG が通常の PNG に上書きされる（仕様では APNG は対象外）<br>PNG のチャンクを走査し、IDAT より前に acTL があれば APNG と判定するようにした |
+| [x] | RC-9 | なし | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害 | 🔧 微修正 | S | ヘッダは読めても本体が壊れた画像で縮小が失敗し、マーカーが付かない<br>`storageImageResize.ts` の `optimizeImage` 呼び出し<br>backfill の check がいつまでも合格せず、毎回 ERROR ログと再 rewrite が起きる<br>失敗時は `markOnly('undecodable')` にし、テストで末尾欠けの JPEG の挙動を確認した |
+| [x] | RC-10 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 📑 仕様書 | 📄 ドキュメントのみ | S | マーカーを v2 に上げて再発火させると本当の元画像が失われる<br>`imageResizeTargets.ts` のコメントと実装メモ §3<br>仕様メモの手順どおりに再処理すると元画像からの再生成ができなくなる<br>誤った記述を削除し、再処理は `_originals/` を入力にする別手順が必要と明記した |
+| [x] | RC-11 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 💾 データ | 🔧 微修正 | S | 古い元画像の削除がマーカー付与の後にあり、削除失敗時に食い違いが固定される<br>`storageImageResize.ts` の `markOnly`<br>コピー元・コピー先で本体と別の元画像が残りうる<br>削除をマーカー付与の前に移した。数秒の窓のコピーは既知の制約として仕様メモに記載 |
+| [x] | RC-12 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害 | 🔧 微修正 | S | 元画像側の一時エラーで、本体のコピーが成功していても処理全体が失敗する<br>`storageImageCopy.ts` と呼び出し元 3 か所<br>メニュースナップショットが中止され画像が消えたまま残る等<br>元画像側の確認・削除・コピーを warn ログのみにし、テストで本体コピーが成功扱いになることを確認した |
+| [x] | RC-13 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害 | 🔧 微修正 | S | 巨大なファイルを全体ダウンロードしてメモリ不足になりうる<br>`storageImageResize.ts` のダウンロード前<br>同じインスタンスで並行中の処理も失敗し、未処理のまま残る<br>30MB を超えるファイルは読まずにマーカーだけ付けるようにした |
+| [x] | RC-14 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | — | 🔧 微修正 | S | 古い世代の退避コピーで 404 になると Function が ERROR で終わる<br>`storageImageResize.ts` の退避コピー<br>すぐに再アップロードしたときに ERROR ログのノイズが出る<br>404 を捕捉して info ログで終えるようにした |
+| [x] | RC-15 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | — | 🔧 微修正 | S | 元画像の退避コピーで contentEncoding などが失われる<br>`storageImageResize.ts` の退避コピー<br>gzip 付きの元画像が退避先で読めなくなる（通常は起きない）<br>contentEncoding / contentDisposition も引き継ぐようにした |
+| [x] | RC-16 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | — | 🔧 微修正 | S | 競合対策のある handler とコピー処理にテストが無い<br>`storageImageResize.ts` / `storageImageCopy.ts`<br>順序や分岐の退行を検出できない<br>コピー処理に順序・best-effort・失敗時のテストを追加。handler の分岐は sandbox の E2E（24 項目）で確認済み |
 
 ---
 
@@ -528,3 +536,304 @@ Useful? React with 👍 / 👎.
 **想定工数**: S
 
 **判断理由**: 妥当。仕様（実装メモ §3、チャット仕様 §10-5）で APNG は書き換えないとしている。contentType の除外だけでは `image/png` で上がった APNG を拾えない。`isAnimatedPng` を追加し、テストで acTL を差し込んだ PNG を判定できることを確認した。
+
+---
+
+## 評価セッション（2026-11-11 13:35・shokujii-code-review）
+
+- **評価日時**: 2026-11-11 13:35 JST
+- **評価者**: Claude Code（独立レビュー用サブエージェント）
+- **ブランチ名**: `feat/820`
+- **PR**: #2501
+- **Outdated 除外件数**: 該当なし
+- **レビュー非該当スキップ件数**: 該当なし
+- **重複除外**: なし
+
+### RC 一覧（サマリ）
+
+| 対応 | RC | GitHub id | 評価 | ステータス | PRスコープ | ラベル | 種別 | 工数 | 要約 |
+|:----:|:---|:---|:---|:---|:---|:---|:---|:---|:---|
+| [x] | RC-9 | なし | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害 | 🔧 微修正 | S | ヘッダは読めても本体が壊れた画像で縮小が失敗し、マーカーが付かない<br>`storageImageResize.ts` の `optimizeImage` 呼び出し<br>backfill の check がいつまでも合格せず、毎回 ERROR ログと再 rewrite が起きる<br>失敗時は `markOnly('undecodable')` にし、テストで末尾欠けの JPEG の挙動を確認した |
+| [x] | RC-10 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 📑 仕様書 | 📄 ドキュメントのみ | S | マーカーを v2 に上げて再発火させると本当の元画像が失われる<br>`imageResizeTargets.ts` のコメントと実装メモ §3<br>仕様メモの手順どおりに再処理すると元画像からの再生成ができなくなる<br>誤った記述を削除し、再処理は `_originals/` を入力にする別手順が必要と明記した |
+| [x] | RC-11 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 💾 データ | 🔧 微修正 | S | 古い元画像の削除がマーカー付与の後にあり、削除失敗時に食い違いが固定される<br>`storageImageResize.ts` の `markOnly`<br>コピー元・コピー先で本体と別の元画像が残りうる<br>削除をマーカー付与の前に移した。数秒の窓のコピーは既知の制約として仕様メモに記載 |
+| [x] | RC-12 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害 | 🔧 微修正 | S | 元画像側の一時エラーで、本体のコピーが成功していても処理全体が失敗する<br>`storageImageCopy.ts` と呼び出し元 3 か所<br>メニュースナップショットが中止され画像が消えたまま残る等<br>元画像側の確認・削除・コピーを warn ログのみにし、テストで本体コピーが成功扱いになることを確認した |
+| [x] | RC-13 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害 | 🔧 微修正 | S | 巨大なファイルを全体ダウンロードしてメモリ不足になりうる<br>`storageImageResize.ts` のダウンロード前<br>同じインスタンスで並行中の処理も失敗し、未処理のまま残る<br>30MB を超えるファイルは読まずにマーカーだけ付けるようにした |
+| [x] | RC-14 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | — | 🔧 微修正 | S | 古い世代の退避コピーで 404 になると Function が ERROR で終わる<br>`storageImageResize.ts` の退避コピー<br>すぐに再アップロードしたときに ERROR ログのノイズが出る<br>404 を捕捉して info ログで終えるようにした |
+| [x] | RC-15 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | — | 🔧 微修正 | S | 元画像の退避コピーで contentEncoding などが失われる<br>`storageImageResize.ts` の退避コピー<br>gzip 付きの元画像が退避先で読めなくなる（通常は起きない）<br>contentEncoding / contentDisposition も引き継ぐようにした |
+| [x] | RC-16 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | — | 🔧 微修正 | S | 競合対策のある handler とコピー処理にテストが無い<br>`storageImageResize.ts` / `storageImageCopy.ts`<br>順序や分岐の退行を検出できない<br>コピー処理に順序・best-effort・失敗時のテストを追加。handler の分岐は sandbox の E2E（24 項目）で確認済み |
+
+---
+
+**識別子**: RC-9（GitHub id: なし・エージェントレビュー）
+
+**レビュワー**: Claude Code（独立レビュー用サブエージェント）
+
+**指摘箇所**: `functions/default/src/storageImageResize.ts:144`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++    const optimized = await optimizeImage(imageBuffer, target.maxSize, plan.format)
+```
+
+**レビュワーのコメント（原文）**:
+
+🟡（優先度高）壊れた画像で `optimizeImage` が例外を投げると、マーカーが付かず未処理のまま残る。`inspectImage` はヘッダのみ読むため通過し、全体デコードで sharp の `failOn: warning` により失敗する（末尾欠けの JPEG で再現）。新規アップロードのたびに ERROR、backfill は毎回 rewrite、check の未処理 0 が満たせない → `optimizeImage` を try/catch し失敗時は `markOnly('unreadable')`
+
+**コメント要約**: ヘッダは読めても本体が壊れた画像で縮小が失敗し、マーカーが付かない。`storageImageResize.ts` の `optimizeImage` 呼び出し。backfill の check がいつまでも合格せず、毎回 ERROR ログと再 rewrite が起きる。失敗時は `markOnly('undecodable')` にし、テストで末尾欠けの JPEG の挙動を確認した。
+
+**評価**: 🚨 必須修正
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 🐛 実害
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: backfill の合格条件（未処理 0）に直結し、本番の全件実行で詰まるため 🚨 とした。末尾を欠いた JPEG で `inspectImage` が成功し `optimizeImage` が失敗することをテストに残した。
+
+---
+
+**識別子**: RC-10（GitHub id: なし・エージェントレビュー）
+
+**レビュワー**: Claude Code（独立レビュー用サブエージェント）
+
+**指摘箇所**: `functions/default/src/utils/imageResizeTargets.ts:14`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++/** 処理済みを示す customMetadata のキーと値。方針を変えて再処理するときは値を上げる */
++export const IMAGE_PROCESSED_METADATA_KEY = 'image_processed'
++export const IMAGE_PROCESSED_VERSION = 'v1'
+```
+
+**レビュワーのコメント（原文）**:
+
+🟡 マーカーの値を上げる（v2）と本当の元画像が失われる。書き換え経路では縮小済み本体で `_originals/` を上書きし、マーカーのみ経路では rewrite で `timeCreated` が新しくなり本当の元画像を stale と判定して削除する。仕様メモの「v2 で再処理できる」と矛盾 → 少なくとも仕様メモの記述を直す
+
+**コメント要約**: マーカーを v2 に上げて再発火させると本当の元画像が失われる。`imageResizeTargets.ts` のコメントと実装メモ §3。仕様メモの手順どおりに再処理すると元画像からの再生成ができなくなる。誤った記述を削除し、再処理は `_originals/` を入力にする別手順が必要と明記した。
+
+**評価**: 🟡 修正提案
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 📑 仕様書
+
+**変更種別**: 📄 ドキュメントのみ
+
+**想定工数**: S
+
+**判断理由**: 今すぐの実害はないが、仕様メモが誤った手順を案内していた。コード側で v2 対応を作るのは将来の方針変更時でよいため、本 PR ではコメントと仕様メモを直した。
+
+---
+
+**識別子**: RC-11（GitHub id: なし・エージェントレビュー）
+
+**レビュワー**: Claude Code（独立レビュー用サブエージェント）
+
+**指摘箇所**: `functions/default/src/storageImageResize.ts:96`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++      const deletedStaleOriginal = await deleteStaleOriginalImage(bucket, object.name, object.timeCreated)
+```
+
+**レビュワーのコメント（原文）**:
+
+🟡 コピー元に古い世代の元画像が残っている間（再アップロード〜stale 削除の数秒）にコピーすると、コピー先で本体と元画像が食い違ったまま固定される。`markOnly` が「マーカー付与 → stale 削除」の順のため、削除が一時エラーで落ちるとコピー元自体がずれたまま固定される → stale 削除を setMetadata の前に移す。根本対策は元画像の generation を本体に記録する
+
+**コメント要約**: 古い元画像の削除がマーカー付与の後にあり、削除失敗時に食い違いが固定される。`storageImageResize.ts` の `markOnly`。コピー元・コピー先で本体と別の元画像が残りうる。削除をマーカー付与の前に移した。数秒の窓のコピーは既知の制約として仕様メモに記載。
+
+**評価**: 🟡 修正提案
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 💾 データ
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: 削除には時刻と世代の条件があるため、前に移してもこの世代より新しい退避は消さない。generation 記録による根本対策は窓が狭く効果に比べて変更が大きいため見送り、仕様メモの既知の制約に記載した。
+
+---
+
+**識別子**: RC-12（GitHub id: なし・エージェントレビュー）
+
+**レビュワー**: Claude Code（独立レビュー用サブエージェント）
+
+**指摘箇所**: `functions/default/src/utils/storageImageCopy.ts:21`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++  const [srcOriginalExists] = await srcOriginal.exists()
++  if (!srcOriginalExists) {
++    await destOriginal.delete({ ignoreNotFound: true })
++  }
+```
+
+**レビュワーのコメント（原文）**:
+
+🟡 元画像のコピーが失敗すると、本体のコピーは成功していても処理全体が失敗扱いになる。eventMenusSnapshot では deleteFiles 後に元画像側の一時エラーで reject し、メニュー画像が消えたまま Firestore は古いまま。copyCommunityCoverToEvent では本体コピー済みなのに internal が返る → 元画像側は best-effort（warn のみ）にし、本体コピーの失敗だけ throw
+
+**コメント要約**: 元画像側の一時エラーで、本体のコピーが成功していても処理全体が失敗する。`storageImageCopy.ts` と呼び出し元 3 か所。メニュースナップショットが中止され画像が消えたまま残る等。元画像側の確認・削除・コピーを warn ログのみにし、テストで本体コピーが成功扱いになることを確認した。
+
+**評価**: 🟡 修正提案
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 🐛 実害
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: 元画像は補助データであり、本体のコピー結果を優先すべき。失敗時は元画像が無いか古いまま残るが、本体と画面表示は正しい。
+
+---
+
+**識別子**: RC-13（GitHub id: なし・エージェントレビュー）
+
+**レビュワー**: Claude Code（独立レビュー用サブエージェント）
+
+**指摘箇所**: `functions/default/src/storageImageResize.ts:116`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++      const [buffer] = await sourceFile.download()
+```
+
+**レビュワーのコメント（原文）**:
+
+🟡 対象パスでもサイズを確かめずに全体をダウンロードしている。communities/ と partners/ は storage.rules にサイズ制限が無く、巨大ファイルでメモリ不足になりインスタンスごと落ち、並行中の 3 件も道連れになる → `object.size` が上限を超えたら `markOnly('tooLarge')`
+
+**コメント要約**: 巨大なファイルを全体ダウンロードしてメモリ不足になりうる。`storageImageResize.ts` のダウンロード前。同じインスタンスで並行中の処理も失敗し、未処理のまま残る。30MB を超えるファイルは読まずにマーカーだけ付けるようにした。
+
+**評価**: 🟡 修正提案
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 🐛 実害
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: 通常の利用では起きにくいが、Rules で防げないため上限を設けた。チャット添付の上限 10MB を十分上回る 30MB とした。sharp の `limitInputPixels` は既定（約 2.7 億画素）のまま。
+
+---
+
+**識別子**: RC-14（GitHub id: なし・エージェントレビュー）
+
+**レビュワー**: Claude Code（独立レビュー用サブエージェント）
+
+**指摘箇所**: `functions/default/src/storageImageResize.ts:158`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++    await sourceFile.copy(bucket.file(getOriginalImageStoragePath(object.name)), {
+```
+
+**レビュワーのコメント（原文）**:
+
+🟡 古い世代の処理が遅れて来たとき、元画像の退避コピーの 404 を捕捉していない。コメントでは想定内の扱いだが、すぐ再アップロードすると毎回 ERROR になる → 404 を捕捉して info ログで return
+
+**コメント要約**: 古い世代の退避コピーで 404 になると Function が ERROR で終わる。`storageImageResize.ts` の退避コピー。すぐに再アップロードしたときに ERROR ログのノイズが出る。404 を捕捉して info ログで終えるようにした。
+
+**評価**: 🟡 修正提案
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: —
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: 想定内の事象をエラーとして記録しないため。ラベルは機能不具合ではなく運用ログのノイズのため `—`。
+
+---
+
+**識別子**: RC-15（GitHub id: なし・エージェントレビュー）
+
+**レビュワー**: Claude Code（独立レビュー用サブエージェント）
+
+**指摘箇所**: `functions/default/src/storageImageResize.ts:158`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++      contentType: object.contentType,
++      metadata: buildOriginalImageCustomMetadata(object.metadata),
+```
+
+**レビュワーのコメント（原文）**:
+
+🟡 元画像の退避コピーで contentEncoding が失われる。本文を指定した rewrite になるため gzip の元画像は退避先で gzip のバイト列として残る（確信度: 低）
+
+**コメント要約**: 元画像の退避コピーで contentEncoding などが失われる。`storageImageResize.ts` の退避コピー。gzip 付きの元画像が退避先で読めなくなる（通常は起きない）。contentEncoding / contentDisposition も引き継ぐようにした。
+
+**評価**: 🟡 修正提案
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: —
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: Firebase クライアントは通常付けないが、引き継ぐ方が安全で変更も小さい。contentLanguage は `CopyOptions` に無いため対象外とした。
+
+---
+
+**識別子**: RC-16（GitHub id: なし・エージェントレビュー）
+
+**レビュワー**: Claude Code（独立レビュー用サブエージェント）
+
+**指摘箇所**: `functions/default/src/utils/storageImageCopy.ts`
+
+**該当コード（レビュー時点の diff）**:
+
+(diff_hunk 未取得)
+
+**レビュワーのコメント（原文）**:
+
+🟡 競合対策が要る `storageImageResize.ts` の handler と `storageImageCopy.ts` にテストが無い。順序の問題や 404 / 412 の分岐はどのテストでも検出できない → Bucket / File をモックし主要な分岐を押さえる
+
+**コメント要約**: 競合対策のある handler とコピー処理にテストが無い。`storageImageResize.ts` / `storageImageCopy.ts`。順序や分岐の退行を検出できない。コピー処理に順序・best-effort・失敗時のテストを追加。handler の分岐は sandbox の E2E（24 項目）で確認済み。
+
+**評価**: 🟡 修正提案
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: —
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: `storageImageCopy.ts` は依存を最小の型に絞ってテスト可能にし、呼び出し順と失敗時の挙動をテストした。handler は Firebase トリガーのラッパーで、分岐は sandbox2603 で実データを置く E2E で確認したため、ユニットテストは追加していない。

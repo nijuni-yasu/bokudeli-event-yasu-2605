@@ -50,7 +50,13 @@ Functions の Storage トリガーが、アップロードされた画像を**�
    - EXIF Orientation はピクセルに反映し、EXIF（位置情報を含む）は書き出さない
    - 処理中に再アップロードされた場合は、世代の前提条件（`ifGenerationMatch`）で上書きしない
 
-マーカーの値を上げる（`v2`）と、方針変更後に既存画像を再処理できる。
+- 30MB を超えるファイルは読まずにマーカーだけ付ける（`communities/` `partners/` は Rules にサイズ上限が無いため、メモリ不足を防ぐ）
+- ヘッダは読めても本体が壊れている画像（末尾が欠けた JPEG 等）は、縮小に失敗した時点でマーカーだけ付けて残す（backfill で毎回拾い直さないため）
+- 退避コピーの前に本体が上書きされていた（古い世代の処理が遅れて来た）場合は、何もせず終わる
+
+### 方針を変えて再処理するとき
+
+**マーカーの値（`v1`）を上げるだけでは再処理に使えない。** そのまま `v2` で再発火させると、縮小済みの本体で `_originals/` を上書きするか、本体の書き直しで作成時刻が新しくなり、本当の元画像を「古い世代の退避」とみなして削除してしまう。上限サイズの変更などで作り直すときは、`_originals/` を入力にして本体を作り直す手順（バッチ）を別途用意する。
 
 ## 4. 元画像の扱い
 
@@ -58,7 +64,8 @@ Functions の Storage トリガーが、アップロードされた画像を**�
 - 元ファイルが削除されたら `deleteStorageImageOriginal`（`onObjectDeleted`）が `_originals/` 側も削除する。上書きでも旧世代の削除イベントが届くため、次の場合は消さない
   - 本体がまだ存在する
   - 元画像の更新日時が削除イベントより後（再アップロードやコピーで退避し直された）
-- `eventCopy` / `copyCommunityCoverToEvent` / `eventMenusSnapshot` は `copyStorageImageWithOriginal`（`utils/storageImageCopy.ts`）で、本体と元画像を一緒にコピーする
+- `eventCopy` / `copyCommunityCoverToEvent` / `eventMenusSnapshot` は `copyStorageImageWithOriginal`（`utils/storageImageCopy.ts`）で、本体と元画像を一緒にコピーする。元画像側の操作は補助なので、失敗しても warn ログだけにして本体のコピー結果を優先する
+- 既知の制約: コピー元が再アップロードされてから、そのトリガーが古い元画像を消すまでの数秒の間にコピーすると、古い元画像がコピー先に複製されうる。窓が狭いため許容している。厳密にするなら、本体の customMetadata に元画像の generation を記録し、一致する場合だけ複製する
 
 ## 5. 既存画像（backfill）
 
