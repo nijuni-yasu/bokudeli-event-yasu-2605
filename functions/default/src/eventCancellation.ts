@@ -5,6 +5,7 @@ import type { CancelEventRequest, CancelEventResponse } from '@shokujii/common/a
 import { isPresetEventCancelReason } from '@shokujii/common/constants/eventCancellationReasons.js'
 import { getEventInCommunity } from './stores/event.js'
 import { getCommunity } from './stores/community.js'
+import { getConfigGlobal } from './stores/config.js'
 import { getEventPartnerShop } from './stores/partner.js'
 import * as sgMail from './utils/sendgrid.js'
 import { DEFAULT_FROM, SUPPORT_MAIL } from './utils/mail.js'
@@ -35,12 +36,13 @@ export const cancelEvent = onCall<CancelEventRequest, Promise<CancelEventRespons
       throw new HttpsError('invalid-argument', '「その他」を選んだ場合はキャンセル理由を入力してください')
     }
 
-    const community = await getCommunity(communityId)
+    const [community, config] = await Promise.all([getCommunity(communityId), getConfigGlobal()])
     if (community == null) {
       throw new HttpsError('not-found', 'コミュニティが見つかりません')
     }
-    const isManager = await community.hasRole(uid, 'manager')
-    if (!isManager) {
+    // サポートはコミュニティの manager でなくてもキャンセルできる（eventCopy / eventBillInvoice と同じ判定）
+    const isSupport = config?.isSupport(uid) ?? false
+    if (!isSupport && !(await community.hasRole(uid, 'manager'))) {
       throw new HttpsError('permission-denied', 'Forbidden')
     }
 
