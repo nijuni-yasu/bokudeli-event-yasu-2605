@@ -434,7 +434,55 @@ const removeLink = () => {
   height: auto;
 }
 
+/* 画像のリサイズ（Tiptap ResizableNodeView: container > wrapper > img + handle） */
+.event-desc-editor__content :deep(.ProseMirror [data-resize-container]),
+.event-desc-editor__content :deep(.ProseMirror [data-resize-wrapper]) {
+  max-width: 100%;
+}
+
+/* 枠より大きい幅を指定した画像を枠に収めたとき、縦横比を崩さない（height は JS が px で直書きする） */
+.event-desc-editor__content :deep(.ProseMirror [data-resize-wrapper] img) {
+  height: auto !important;
+}
+
+.event-desc-editor__content :deep(.ProseMirror .ProseMirror-selectednode img),
 .event-desc-editor__content :deep(.ProseMirror img.ProseMirror-selectednode) {
   outline: 2px solid rgb(var(--v-theme-primary));
+}
+
+.event-desc-editor__content :deep(.ProseMirror [data-resize-handle]) {
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgb(var(--v-theme-surface));
+  border-radius: 2px;
+  background: rgb(var(--v-theme-primary));
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.event-desc-editor__content :deep(.ProseMirror [data-resize-container]:hover [data-resize-handle]),
+.event-desc-editor__content :deep(.ProseMirror .ProseMirror-selectednode [data-resize-handle]) {
+  opacity: 1;
+}
+
+.event-desc-editor__content :deep(.ProseMirror [data-resize-handle='top-left']) {
+  cursor: nwse-resize;
+  transform: translate(-50%, -50%);
+}
+
+.event-desc-editor__content :deep(.ProseMirror [data-resize-handle='top-right']) {
+  cursor: nesw-resize;
+  transform: translate(50%, -50%);
+}
+
+.event-desc-editor__content :deep(.ProseMirror [data-resize-handle='bottom-left']) {
+  cursor: nesw-resize;
+  transform: translate(-50%, 50%);
+}
+
+.event-desc-editor__content :deep(.ProseMirror [data-resize-handle='bottom-right']) {
+  cursor: nwse-resize;
+  transform: translate(50%, 50%);
 }
 </style>

@@ -1,4 +1,4 @@
-import type { Editor, Extensions } from '@tiptap/vue-3'
+import type { Attribute, Editor, Extensions } from '@tiptap/vue-3'
 import type { Transaction } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
@@ -20,6 +20,43 @@ export type EventDescImageInsertTarget = Pick<Editor, 'chain' | 'state'> & {
 }
 
 export const EVENT_DESC_IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
+
+/** ドラッグで画像サイズを変えるときの最小辺（px） */
+const IMAGE_MIN_SIZE = 50
+
+/**
+ * 画像の width / height 属性。ドラッグで変えた値は小数になるため、HTML へは整数にして書き出す。
+ * 過去データの文字列（"600" 等）はそのまま残す。
+ */
+const imageSizeAttribute = (name: 'width' | 'height'): Attribute => ({
+  default: null,
+  renderHTML: (attributes: Record<string, unknown>) => {
+    const value = attributes[name]
+    if (value == null || value === '') return {}
+    return { [name]: typeof value === 'number' ? Math.round(value) : value }
+  },
+})
+
+/** 角のハンドルをドラッグして縦横比を保ったまま大きさを変えられる画像（TinyMCE と同じ操作） */
+const EventDescImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      width: imageSizeAttribute('width'),
+      height: imageSizeAttribute('height'),
+    }
+  },
+}).configure({
+  // TinyMCE と同じく段落内に置く（過去データの <p><img></p> を崩さない）
+  inline: true,
+  resize: {
+    enabled: true,
+    directions: ['top-left', 'top-right', 'bottom-left', 'bottom-right'],
+    minWidth: IMAGE_MIN_SIZE,
+    minHeight: IMAGE_MIN_SIZE,
+    alwaysPreserveAspectRatio: true,
+  },
+})
 
 /**
  * 開催内容エディタ（#2507）のスキーマ。ツールバーで付けられる書式に限り、それ以外は読み込み時に落ちる。
@@ -43,8 +80,7 @@ export function buildEventDescExtensions(fileHandlers?: Pick<FileHandlerOptions,
     }),
     TextStyle,
     Color,
-    // TinyMCE と同じく段落内に置く（過去データの <p><img></p> を崩さない）
-    Image.configure({ inline: true }),
+    EventDescImage,
   ]
   if (fileHandlers != null) {
     extensions.push(FileHandler.configure({ allowedMimeTypes: EVENT_DESC_IMAGE_MIME_TYPES, ...fileHandlers }))

@@ -48,6 +48,16 @@ describe('buildEventDescExtensions（TinyMCE で保存した HTML の読み込�
     expect(out).toBe('<p><img src="https://example.com/a.png" alt="写真" width="600" height="400"></p>')
   })
 
+  it('ドラッグで変えた小数の画像サイズは整数で書き出す', () => {
+    const editor = new Editor({
+      extensions: buildEventDescExtensions(),
+      content: '<p><img src="https://example.com/a.png"></p>',
+    })
+    editors.push(editor)
+    editor.chain().setNodeSelection(1).updateAttributes('image', { width: 320.4, height: 213.6 }).run()
+    expect(editor.getHTML()).toBe('<p><img src="https://example.com/a.png" width="320" height="214"></p>')
+  })
+
   it('表・背景色・フォント指定は落とし、文字は残す', () => {
     const out = roundTrip(
       '<table><tbody><tr><td>セル</td></tr></tbody></table><p><span style="background-color: yellow; font-family: serif;">本文</span></p>',
