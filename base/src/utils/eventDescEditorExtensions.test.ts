@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/vue-3'
-import { buildEventDescExtensions } from './eventDescEditorExtensions'
+import { buildEventDescExtensions, insertUploadedImages } from './eventDescEditorExtensions'
 
 const editors: Editor[] = []
 
@@ -70,5 +70,65 @@ describe('buildEventDescExtensions（TinyMCE で保存した HTML の読み込�
   it('javascript: のリンクは残らない', () => {
     const out = roundTrip('<p><a href="javascript:alert(1)">x</a></p>')
     expect(out).not.toContain('javascript:')
+  })
+})
+
+describe('insertUploadedImages', () => {
+  const createEditor = (html: string) => {
+    const editor = new Editor({ extensions: buildEventDescExtensions(), content: html })
+    editors.push(editor)
+    return editor
+  }
+
+  /** 呼び出し側から完了させられるアップロード */
+  const deferredUpload = () => {
+    let resolve: (_src: string) => void = () => {}
+    const upload = () =>
+      new Promise<string>((r) => {
+        resolve = r
+      })
+    return { upload, finish: (src: string) => resolve(src) }
+  }
+
+  const file = new File(['x'], 'a.png', { type: 'image/png' })
+
+  it('アップロード中に別の文章を選択しても、その文章を置き換えず開始時の位置に入れる', async () => {
+    const editor = createEditor('<p>abcdef</p>')
+    editor.commands.setTextSelection(3) // ab|cdef
+    const { upload, finish } = deferredUpload()
+    const pending = insertUploadedImages(editor, [file], upload)
+    editor.commands.setTextSelection({ from: 5, to: 7 }) // "ef" を選択
+    finish('https://example.com/a.png')
+    await pending
+    expect(editor.getHTML()).toBe('<p>ab<img src="https://example.com/a.png">cdef</p>')
+  })
+
+  it('アップロード中に手前へ入力しても、挿入位置が追従する', async () => {
+    const editor = createEditor('<p>abcdef</p>')
+    editor.commands.setTextSelection(3) // ab|cdef
+    const { upload, finish } = deferredUpload()
+    const pending = insertUploadedImages(editor, [file], upload)
+    editor.chain().insertContentAt(1, 'XY').run() // 先頭に入力
+    finish('https://example.com/a.png')
+    await pending
+    expect(editor.getHTML()).toBe('<p>XYab<img src="https://example.com/a.png">cdef</p>')
+  })
+
+  it('アップロード中に本文を消しても、範囲外に入れようとして失敗しない', async () => {
+    const editor = createEditor('<p>abcdef</p>')
+    const { upload, finish } = deferredUpload()
+    const pending = insertUploadedImages(editor, [file], upload, 7)
+    editor.commands.setContent('<p>a</p>')
+    finish('https://example.com/a.png')
+    await pending
+    expect(editor.getHTML()).toContain('<img src="https://example.com/a.png">')
+  })
+
+  it('複数枚は順番どおり後ろに続ける', async () => {
+    const editor = createEditor('<p>ab</p>')
+    editor.commands.setTextSelection(2) // a|b
+    let n = 0
+    await insertUploadedImages(editor, [file, file], async () => `https://example.com/${++n}.png`)
+    expect(editor.getHTML()).toBe('<p>a<img src="https://example.com/1.png"><img src="https://example.com/2.png">b</p>')
   })
 })

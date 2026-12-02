@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { EditorContent, useEditor, type Editor } from '@tiptap/vue-3'
+import { EditorContent, useEditor } from '@tiptap/vue-3'
 import {
   mdiCircle,
   mdiFormatBold,
@@ -16,11 +16,13 @@ import {
   mdiRedo,
   mdiUndo,
 } from '@mdi/js'
-import { normalizePastedRichTextHtml } from '@shokujii/base/utils/normalizePastedRichTextHtml'
+import { hasRemoteImage, normalizePastedRichTextHtml } from '@shokujii/base/utils/normalizePastedRichTextHtml'
 import { normalizeLinkUrl } from '@shokujii/base/utils/normalizeLinkUrl'
 import {
   buildEventDescExtensions,
+  insertUploadedImages,
   EVENT_DESC_IMAGE_MIME_TYPES,
+  type EventDescImageInsertTarget,
   type EventDescImageUploader,
 } from '@shokujii/base/utils/eventDescEditorExtensions'
 
@@ -47,23 +49,12 @@ const RED_COLOR = '#FF4C51'
 const uploading = ref(false)
 const uploadError = ref('')
 
-// FileHandler のコールバックは @tiptap/core の Editor を渡すため、使う chain だけに絞って受ける
-const insertImages = async (target: Pick<Editor, 'chain'>, files: File[], pos?: number): Promise<void> => {
+const insertImages = async (target: EventDescImageInsertTarget, files: File[], pos?: number): Promise<void> => {
   if (props.readonly) return
   uploadError.value = ''
   uploading.value = true
   try {
-    let insertPos = pos
-    for (const file of files) {
-      const src = await props.uploadImage(file)
-      const content = { type: 'image', attrs: { src } }
-      if (insertPos == null) {
-        target.chain().focus().insertContent(content).run()
-      } else {
-        target.chain().focus().insertContentAt(insertPos, content).run()
-        insertPos += 1
-      }
-    }
+    await insertUploadedImages(target, files, props.uploadImage, pos)
   } catch (error) {
     console.error('Image upload failed:', error)
     uploadError.value =
@@ -81,8 +72,9 @@ const editor = useEditor({
       void insertImages(currentEditor, files, pos)
     },
     onPaste: (currentEditor, files, pasteContent) => {
-      // HTML ごと貼り付けたときは HTML 側の img を使う（二重挿入を避ける）
-      if (pasteContent != null && pasteContent !== '') return
+      // HTML に http(s) の画像があれば HTML 側を使う（二重挿入を避ける）。
+      // data: / blob: の画像はスキーマで落ちるため、そのときはファイルをアップロードする
+      if (pasteContent != null && hasRemoteImage(pasteContent)) return
       void insertImages(currentEditor, files)
     },
   }),

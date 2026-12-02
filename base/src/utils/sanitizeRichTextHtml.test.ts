@@ -42,6 +42,11 @@ describe('sanitizeRichTextHtml', () => {
     expect(sanitizeRichTextHtml(html)).toBe(html)
   })
 
+  it('番号付きリストの開始番号と番号形式を残す', () => {
+    const html = '<ol start="3" type="a"><li>c</li></ol>'
+    expect(sanitizeRichTextHtml(html)).toBe(html)
+  })
+
   it('過去データの表は残す', () => {
     const html = '<table><tbody><tr><td colspan="2">セル</td></tr></tbody></table>'
     expect(sanitizeRichTextHtml(html)).toBe(html)

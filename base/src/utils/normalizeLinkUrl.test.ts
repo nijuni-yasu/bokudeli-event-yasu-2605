@@ -16,6 +16,16 @@ describe('normalizeLinkUrl', () => {
     expect(normalizeLinkUrl('data:text/html,x')).toBeNull()
   })
 
+  it('区切りが不完全な http(s) は null', () => {
+    expect(normalizeLinkUrl('https:example.com/path')).toBeNull()
+    expect(normalizeLinkUrl('https:/example.com/path')).toBeNull()
+    expect(normalizeLinkUrl('http:example.com')).toBeNull()
+  })
+
+  it('host:port はスキームとみなさず https:// を補う', () => {
+    expect(normalizeLinkUrl('localhost:3000/a')).toBe('https://localhost:3000/a')
+  })
+
   it('空は null', () => {
     expect(normalizeLinkUrl('   ')).toBeNull()
   })

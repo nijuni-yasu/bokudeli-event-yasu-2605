@@ -46,7 +46,22 @@ const ALLOWED_TAGS = [
   'td',
 ]
 
-const ALLOWED_ATTR = ['href', 'target', 'rel', 'src', 'alt', 'title', 'width', 'height', 'style', 'colspan', 'rowspan']
+// start / type は番号付きリストの開始番号と番号形式（<ol start="3" type="a">）
+const ALLOWED_ATTR = [
+  'href',
+  'target',
+  'rel',
+  'src',
+  'alt',
+  'title',
+  'width',
+  'height',
+  'style',
+  'colspan',
+  'rowspan',
+  'start',
+  'type',
+]
 
 let hooked = false
 

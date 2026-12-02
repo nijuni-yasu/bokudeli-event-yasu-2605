@@ -23,3 +23,10 @@ export function normalizePastedRichTextHtml(html: string): string {
 
   return doc.body.innerHTML
 }
+
+/** 貼り付けた HTML に、そのまま表示し続けられる http(s) の画像があるか */
+export function hasRemoteImage(html: string): boolean {
+  if (html === '') return false
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  return Array.from(doc.querySelectorAll('img')).some((img) => /^https?:\/\//i.test(img.getAttribute('src') ?? ''))
+}

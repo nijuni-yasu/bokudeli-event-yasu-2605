@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { normalizePastedRichTextHtml } from './normalizePastedRichTextHtml'
+import { hasRemoteImage, normalizePastedRichTextHtml } from './normalizePastedRichTextHtml'
 
 describe('normalizePastedRichTextHtml', () => {
   it('h1・h2・h4〜h6 を h3 にそろえる', () => {
@@ -17,5 +17,21 @@ describe('normalizePastedRichTextHtml', () => {
 
   it('空文字はそのまま返す', () => {
     expect(normalizePastedRichTextHtml('')).toBe('')
+  })
+})
+
+describe('hasRemoteImage', () => {
+  it('http(s) の画像があれば true', () => {
+    expect(hasRemoteImage('<p><img src="https://example.com/a.png"></p>')).toBe(true)
+  })
+
+  it('data: / blob: の画像だけなら false', () => {
+    expect(hasRemoteImage('<img src="data:image/png;base64,AAAA">')).toBe(false)
+    expect(hasRemoteImage('<img src="blob:https://example.com/xxx">')).toBe(false)
+  })
+
+  it('画像が無ければ false', () => {
+    expect(hasRemoteImage('<p>本文</p>')).toBe(false)
+    expect(hasRemoteImage('')).toBe(false)
   })
 })
