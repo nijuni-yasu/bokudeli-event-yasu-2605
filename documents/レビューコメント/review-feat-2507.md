@@ -13,6 +13,9 @@
 | [x] | RC-7 | 4768417417 | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害 | 🔧 微修正 | S | https:example.com や https:/example.com が new URL の検証を通る<br>normalizeLinkUrl.ts<br>href に入れると現在サイトへの相対 URL として解決され、検証した URL とリンク先が食い違う<br>http:// または https:// まで揃っていない、スキームらしき入力は拒否する |
 | [x] | RC-8 | 4768417501 | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 👤 UX | 🔧 微修正 | S | サニタイズの許可属性に start と type が無い<br>sanitizeRichTextHtml.ts の ALLOWED_ATTR<br>保存済みの ol start=3 や type=a が公開画面で 1 始まり・数字に変わる<br>start と type を許可し、残ることをテストで固定する |
 | [x] | RC-9 | 4768480772 | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 👤 UX | 🔧 微修正 | S | ol start=3 のリストの開始番号がサニタイズで削除され 1 から表示される<br>sanitizeRichTextHtml.ts の ALLOWED_ATTR<br>エディタと公開画面で番号が食い違う<br>RC-8 と同じ修正で解消 |
+| [ ] | RC-10 | 7350472610 | 🟡 修正提案 | 未着手 | ❓ 要確認 | 👤 UX, 💾 データ | 🔧 微修正 | M | 画像アップロードの完了前でも、親画面の保存・遷移ボタンが押せる<br>EventDescEditor.vue の insertImages と、保存ボタンを持つ EventEdit.vue・partner の events/create.vue<br>完了前に保存すると、その画像が本文に入らないまま保存される<br>アップロード中は保存を止めるか完了を待つ。UX の決定と複数画面の変更が要るため未着手 |
+| [x] | RC-11 | 7350472610 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害, 👤 UX | 🔧 微修正 | S | 指でハンドルを動かしても、画像のサイズ変更が確定しない<br>eventDescEditorExtensions.ts の EventDescImage（Tiptap 3.35.1 の ResizableNodeView は touchend を受けない）<br>スマホ・タブレットで変えたサイズが保存されず、リサイズ中の状態も解除されない<br>タッチ終了・中断時に mouseup を送り、既存の確定と後片付けを通す |
+| [x] | RC-12 | 7350472610 | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 👤 UX | 🔧 微修正 | S | 元に戻すで画像の width / height 属性が戻っても、編集画面の表示サイズが残る<br>eventDescEditorExtensions.ts の EventDescImage（ResizableNodeView の update が表示サイズを付け直さない）<br>保存される HTML と編集画面の見た目が食い違う<br>NodeView の update で、属性から表示サイズを付け直す |
 
 ---
 
@@ -755,3 +758,130 @@ Useful? React with 👍 / 👎.
 **想定工数**: S
 
 **判断理由**: RC-8 と同一の指摘を Codex が別コメントで出したもの。RC-8 の修正で解消した。
+
+---
+
+## 評価セッション（2026-12-03 00:38・review-comments-evaluate）
+
+- **評価日時**: 2026-12-03 00:38 JST
+- **評価者**: Claude Code（`/review-comments-evaluate` auto）
+- **ブランチ名**: `feat/2507`
+- **PR**: #2508（対象 HEAD `716e7bd08`。画像リサイズ追加後の再レビュー）
+- **Outdated 除外件数**: 0
+- **レビュー非該当スキップ件数**: 2（レビュー依頼の定型文 7350363840、Codex の「Didn't find any major issues」7350412485）
+- **重複除外**: なし
+- **partial**: true（Codex は問題なしのサマリのみ。具体的な指摘は Copilot の会話コメント 1 件を 3 指摘に分割）
+
+### RC 一覧（サマリ）
+
+| 対応 | RC | GitHub id | 評価 | ステータス | PRスコープ | ラベル | 種別 | 工数 | 要約 |
+|:----:|:---|:---|:---|:---|:---|:---|:---|:---|:---|
+| [ ] | RC-10 | 7350472610 | 🟡 修正提案 | 未着手 | ❓ 要確認 | 👤 UX, 💾 データ | 🔧 微修正 | M | 画像アップロードの完了前でも、親画面の保存・遷移ボタンが押せる<br>EventDescEditor.vue の insertImages と、保存ボタンを持つ EventEdit.vue・partner の events/create.vue<br>完了前に保存すると、その画像が本文に入らないまま保存される<br>アップロード中は保存を止めるか完了を待つ。UX の決定と複数画面の変更が要るため未着手 |
+| [x] | RC-11 | 7350472610 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害, 👤 UX | 🔧 微修正 | S | 指でハンドルを動かしても、画像のサイズ変更が確定しない<br>eventDescEditorExtensions.ts の EventDescImage（Tiptap 3.35.1 の ResizableNodeView は touchend を受けない）<br>スマホ・タブレットで変えたサイズが保存されず、リサイズ中の状態も解除されない<br>タッチ終了・中断時に mouseup を送り、既存の確定と後片付けを通す |
+| [x] | RC-12 | 7350472610 | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 👤 UX | 🔧 微修正 | S | 元に戻すで画像の width / height 属性が戻っても、編集画面の表示サイズが残る<br>eventDescEditorExtensions.ts の EventDescImage（ResizableNodeView の update が表示サイズを付け直さない）<br>保存される HTML と編集画面の見た目が食い違う<br>NodeView の update で、属性から表示サイズを付け直す |
+
+### RC-10（GitHub id: 7350472610）
+
+**識別子**: RC-10（GitHub id: 7350472610）
+
+**レビュワー**: Copilot
+
+**指摘箇所**: PR トップレベル（リンク先 `base/src/components/eventcreate/EventDescEditor.vue:52-57`）
+
+**該当コード（レビュー時点の diff）**:
+
+（インライン指摘なし）
+
+**レビュワーのコメント（原文）**:
+
+インライン投稿ツールを利用できないため、該当行へのリンク付きで報告します。
+
+- 🚨 [必須修正：アップロード中の保存](https://github.com/nijuniinc/bokudeli-event-new/blob/716e7bd08bcb66643de0561afb9c83527c73c8cd/base/src/components/eventcreate/EventDescEditor.vue#L52-L57)：画像挿入前でも親画面から保存・遷移でき、画像が保存されません。完了まで保存・遷移を待つ必要があります。
+
+**コメント要約**: 画像アップロードの完了前でも、親画面の保存・遷移ボタンが押せる。EventDescEditor.vue の insertImages と、保存ボタンを持つ EventEdit.vue・partner の events/create.vue。完了前に保存すると、その画像が本文に入らないまま保存される。アップロード中は保存を止めるか完了を待つ。UX の決定と複数画面の変更が要るため未着手
+
+**評価**: 🟡 修正提案
+
+**ステータス**: 未着手
+
+**PRスコープ**: ❓ 要確認
+
+**ラベル**: 👤 UX, 💾 データ
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: M
+
+**判断理由**: 指摘は妥当。ただし保存した本文が壊れるわけではなく、アップロード中の画像が入らないだけで、利用者が画面で気づける。TinyMCE 時代も、アップロード完了前に保存すると blob: URL のまま保存され得た。直すには、エディタのアップロード状態を EventDetailCard 経由で EventEdit.vue（下書き保存・申請・更新の複数経路）と partner の events/create.vue に伝える必要がある。保存ボタンを無効にするか完了を待つかは UX の判断なので、❓ 要確認・工数 M とし、自動修正しない。Copilot は 🚨 としたが、データ破損や金銭影響はないため 🟡 と評価する
+
+---
+### RC-11（GitHub id: 7350472610）
+
+**識別子**: RC-11（GitHub id: 7350472610）
+
+**レビュワー**: Copilot
+
+**指摘箇所**: PR トップレベル（リンク先 `base/src/utils/eventDescEditorExtensions.ts:52-57`）
+
+**該当コード（レビュー時点の diff）**:
+
+（インライン指摘なし）
+
+**レビュワーのコメント（原文）**:
+
+インライン投稿ツールを利用できないため、該当行へのリンク付きで報告します。
+
+- 🚨 [必須修正：タッチ操作のリサイズ](https://github.com/nijuniinc/bokudeli-event-new/blob/716e7bd08bcb66643de0561afb9c83527c73c8cd/base/src/utils/eventDescEditorExtensions.ts#L52-L57)：Tiptap 3.35.1 の ResizableNodeView は touchend で確定処理を呼ばず、タッチ操作によるサイズ変更が保存されません。タッチ終了でも確定・後片付けできるようにしてください。
+
+**コメント要約**: 指でハンドルを動かしても、画像のサイズ変更が確定しない。eventDescEditorExtensions.ts の EventDescImage（Tiptap 3.35.1 の ResizableNodeView は touchend を受けない）。スマホ・タブレットで変えたサイズが保存されず、リサイズ中の状態も解除されない。タッチ終了・中断時に mouseup を送り、既存の確定と後片付けを通す
+
+**評価**: 🚨 必須修正
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 🐛 実害, 👤 UX
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: node_modules/@tiptap/core の ResizableNodeView を読んで確認した。touchstart で touchmove と mouseup だけを登録し、touchend は受けない。ハンドルは touchstart で preventDefault するため、互換の mouseup も来ない。EventDescImage の addNodeView で親の NodeView を包み、ハンドルの touchstart を捕捉フェーズで受ける。touchend / touchcancel のときに document へ mouseup を送り、既存の handleMouseUp で onCommit と後片付けを通すようにした。タッチで操作を終えられることを vitest で固定した
+
+---
+### RC-12（GitHub id: 7350472610）
+
+**識別子**: RC-12（GitHub id: 7350472610）
+
+**レビュワー**: Copilot
+
+**指摘箇所**: PR トップレベル（リンク先 `base/src/utils/eventDescEditorExtensions.ts:41-49`）
+
+**該当コード（レビュー時点の diff）**:
+
+（インライン指摘なし）
+
+**レビュワーのコメント（原文）**:
+
+インライン投稿ツールを利用できないため、該当行へのリンク付きで報告します。
+
+- 🟡 [修正提案：リサイズの取り消し](https://github.com/nijuniinc/bokudeli-event-new/blob/716e7bd08bcb66643de0561afb9c83527c73c8cd/base/src/utils/eventDescEditorExtensions.ts#L41-L49)：Undo で画像の属性が戻っても NodeView の表示サイズは更新されず、保存結果と編集画面が食い違います。属性変更時に表示サイズを同期してください。
+
+**コメント要約**: 元に戻すで画像の width / height 属性が戻っても、編集画面の表示サイズが残る。eventDescEditorExtensions.ts の EventDescImage（ResizableNodeView の update が表示サイズを付け直さない）。保存される HTML と編集画面の見た目が食い違う。NodeView の update で、属性から表示サイズを付け直す
+
+**評価**: 🟡 修正提案
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 👤 UX
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: ResizableNodeView.update は Image 拡張の onUpdate を呼ぶだけで、onUpdate は width / height を同期対象から外している。そのため元に戻すと属性だけが戻り、img の style が残る。包んだ NodeView の update で、node.attrs の width / height から img の style を付け直すようにした。元に戻すと表示サイズも戻ることを vitest で固定した
+
+---
