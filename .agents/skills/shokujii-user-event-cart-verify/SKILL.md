@@ -32,7 +32,7 @@ dev サーバーは起動しない。ブラウザは Hosting URL を開く。
 
 | 項目 | sandbox2603 |
 | --- | --- |
-| Hosting user | `https://bokudeli-event-yasu-2603.web.app` |
+| Hosting user | `https://bokudeli-event-yasu-2603.firebaseapp.com` |
 | GCP / `GCLOUD_PROJECT` | `bokudeli-event-yasu-2603` |
 | Functions リージョン | `asia-northeast1` |
 | 受け口 | `VERIFICATION_TEST_OUTBOX_MODE=record_skip_send`（GitHub Variables の `FUNCTIONS_ENV` + functions デプロイ） |
