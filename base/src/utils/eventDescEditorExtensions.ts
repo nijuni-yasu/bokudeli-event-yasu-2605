@@ -1,5 +1,6 @@
 import type { Attribute, Editor, Extensions } from '@tiptap/vue-3'
 import type { Transaction } from '@tiptap/pm/state'
+import type { NodeView } from '@tiptap/pm/view'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
 import { Color, TextStyle } from '@tiptap/extension-text-style'
@@ -37,6 +38,54 @@ const imageSizeAttribute = (name: 'width' | 'height'): Attribute => ({
   },
 })
 
+/** width / height 属性を CSS の px 値にする。未指定・数値でない値は空（自然な大きさ） */
+const toCssSize = (value: unknown): string => {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return `${value}px`
+  if (typeof value === 'string' && /^\d+(\.\d+)?$/.test(value)) return `${value}px`
+  return ''
+}
+
+/**
+ * Tiptap 3.35 の ResizableNodeView を補う。
+ * - touchend を受けないため、指で動かしたサイズが確定しない → タッチ終了時に mouseup を送って確定させる
+ * - update で表示サイズを付け直さないため、元に戻すと属性だけ戻る → 属性から表示サイズを付け直す
+ */
+const patchResizableImageView = (view: NodeView): NodeView => {
+  const { dom } = view
+  if (!(dom instanceof HTMLElement)) return view
+
+  const finishTouchResize = () => {
+    document.removeEventListener('touchend', finishTouchResize)
+    document.removeEventListener('touchcancel', finishTouchResize)
+    document.dispatchEvent(new MouseEvent('mouseup'))
+  }
+  // ハンドルは touchstart の伝播を止めるため、捕捉フェーズで受ける
+  dom.addEventListener(
+    'touchstart',
+    (event) => {
+      if (event.target instanceof HTMLElement && event.target.dataset.resizeHandle != null) {
+        document.addEventListener('touchend', finishTouchResize)
+        document.addEventListener('touchcancel', finishTouchResize)
+      }
+    },
+    { capture: true },
+  )
+
+  const update = view.update?.bind(view)
+  if (update != null) {
+    view.update = (node, decorations, innerDecorations) => {
+      const updated = update(node, decorations, innerDecorations)
+      const img = dom.querySelector('img')
+      if (updated && img != null) {
+        img.style.width = toCssSize(node.attrs.width)
+        img.style.height = toCssSize(node.attrs.height)
+      }
+      return updated
+    }
+  }
+  return view
+}
+
 /** 角のハンドルをドラッグして縦横比を保ったまま大きさを変えられる画像（TinyMCE と同じ操作） */
 const EventDescImage = Image.extend({
   addAttributes() {
@@ -45,6 +94,11 @@ const EventDescImage = Image.extend({
       width: imageSizeAttribute('width'),
       height: imageSizeAttribute('height'),
     }
+  },
+  addNodeView() {
+    const render = this.parent?.()
+    if (render == null) return null
+    return (props) => patchResizableImageView(render(props))
   },
 }).configure({
   // TinyMCE と同じく段落内に置く（過去データの <p><img></p> を崩さない）

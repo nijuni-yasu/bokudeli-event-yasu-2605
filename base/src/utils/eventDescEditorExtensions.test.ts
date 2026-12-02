@@ -142,3 +142,42 @@ describe('insertUploadedImages', () => {
     expect(editor.getHTML()).toBe('<p>a<img src="https://example.com/1.png"><img src="https://example.com/2.png">b</p>')
   })
 })
+
+describe('画像のリサイズ（ResizableNodeView の補い）', () => {
+  const mountEditor = (html: string) => {
+    const element = document.createElement('div')
+    document.body.appendChild(element)
+    const editor = new Editor({ element, extensions: buildEventDescExtensions(), content: html })
+    editors.push(editor)
+    return { editor, element }
+  }
+
+  it('元に戻すと、画像の表示サイズも属性に合わせて戻る', () => {
+    const { editor, element } = mountEditor('<p><img src="https://example.com/a.png" width="100" height="50"></p>')
+    const img = element.querySelector<HTMLImageElement>('[data-resize-wrapper] > img')
+    expect(img?.style.width).toBe('100px')
+
+    editor.chain().setNodeSelection(1).updateAttributes('image', { width: 200, height: 100 }).run()
+    expect(img?.style.width).toBe('200px')
+
+    editor.commands.undo()
+    expect(editor.getHTML()).toContain('width="100"')
+    expect(img?.style.width).toBe('100px')
+    expect(img?.style.height).toBe('50px')
+  })
+
+  it('ハンドルを指で動かして離すと、サイズを確定して操作を終える', () => {
+    const { element } = mountEditor('<p><img src="https://example.com/a.png" width="100" height="50"></p>')
+    const container = element.querySelector<HTMLElement>('[data-resize-container]')
+    const handle = element.querySelector<HTMLElement>('[data-resize-handle="bottom-right"]')
+    expect(handle).not.toBeNull()
+
+    const touchStart = new Event('touchstart', { bubbles: true, cancelable: true })
+    Object.defineProperty(touchStart, 'touches', { value: [{ clientX: 0, clientY: 0 }] })
+    handle?.dispatchEvent(touchStart)
+    expect(container?.dataset.resizeState).toBe('true')
+
+    document.dispatchEvent(new Event('touchend'))
+    expect(container?.dataset.resizeState).toBe('false')
+  })
+})
