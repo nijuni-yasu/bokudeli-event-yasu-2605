@@ -18,9 +18,8 @@ import {
   mdiEmailOutline,
   mdiTextBoxEditOutline,
 } from '@mdi/js'
-import Editor from '@tinymce/tinymce-vue'
 import ImageInput from '../ImageInput.vue'
-import eventDetailStyle from '@shokujii/base/utils/eventDetailStyle'
+import EventDescEditor from './EventDescEditor.vue'
 import { useAppCommunityStore } from '@shokujii/base/composable/useAppCommunityStore.js'
 import { useAppEventStore } from '@shokujii/base/composable/useAppEventStore.js'
 import { trimHashTag } from '@shokujii/base/utils/hashTag'
@@ -43,8 +42,6 @@ import {
   MINIMUM_PARTICIPANTS_DEFAULT_COUNT,
   MINIMUM_PARTICIPANTS_DEFAULT_JUDGMENT_DAYS_BEFORE,
 } from '@shokujii/common/utils/minimumParticipants.js'
-
-const tinymceApiKey = import.meta.env.VITE_TINYMCE_API_KEY
 
 const props = withDefaults(
   defineProps<{
@@ -365,85 +362,22 @@ const handleAlbumModalOk = () => {
   }
 }
 
-// MEMO: 以下で定義されている
-// https://github.com/tinymce/tinymce/blob/56bc9917426d58e526bda4e9c991f6b5bc82443f/modules/tinymce/src/core/main/ts/api/file/BlobCache.ts#L29
-type BlobInfo = {
-  id: () => string
-  name: () => string
-  filename: () => string
-  blob: () => Blob
-  base64: () => string
-  blobUri: () => string
-  uri: () => string | undefined
-}
-
-const bodyImageUploadHandler = async (blobInfo: BlobInfo) => {
+/** 開催内容エディタの本文画像アップロード。失敗時は画面に出すメッセージ付きの Error を投げる */
+const uploadEventDescImage = async (file: File): Promise<string> => {
+  if (eventStore == null) {
+    throw new Error($t('event_desc_editor.image_need_save'))
+  }
+  if (!event.value.community_id) {
+    console.error('community_id is undefined. Cannot upload image during new event creation.')
+    throw new Error($t('event_desc_editor.image_no_community'))
+  }
   try {
-    if (eventStore == null) {
-      return Promise.reject('イベントIDが設定されていません。イベントを保存してから画像をアップロードしてください。')
-    }
-    if (!event.value.community_id) {
-      const error = new Error('community_id is undefined. Cannot upload image during new event creation.')
-      console.error('Image upload failed:', error)
-      return Promise.reject('イベントのコミュニティIDが設定されていません。')
-    }
-    const url = await eventStore.uploadTinymceImage(new File([blobInfo.blob()], blobInfo.filename()))
-    return url
+    return await eventStore.uploadEventDescImage(file)
   } catch (error) {
     console.error('Image upload failed:', error)
-    if (error instanceof Error) {
-      return Promise.reject(`画像のアップロードに失敗しました: ${error.message}`)
-    }
-    return Promise.reject('画像のアップロードに失敗しました。')
+    throw new Error($t('event_desc_editor.image_upload_failed'))
   }
 }
-
-const tinymceInit = computed(() => ({
-  language: 'ja',
-  plugins: 'lists link autolink image autoresize paste',
-  contextmenu: 'copy cut paste pastetext | link image',
-  menubar: false,
-  min_height: 400,
-  max_height: 800,
-  textcolor_map: ['#2E263DB3', '黒', '#FF4C51', '赤'],
-  textcolor_cols: 2,
-  custom_colors: false,
-  color_map_foreground: ['#2E263DB3', '黒', '#FF4C51', '赤'],
-  color_default_foreground: '#2E263DB3',
-  removed_menuitems: 'codeformat fontfamily styles',
-  toolbar: 'undo redo | insertimage image link | heading bold italic underline strikethrough forecolor bullist numlist',
-  style_formats: [
-    { title: 'Text', format: 'p' },
-    { title: 'Headings', format: 'h3' },
-    { title: 'Bold', format: 'bold' },
-    { title: 'Italic', format: 'italic' },
-    { title: 'Underline', format: 'underline' },
-    { title: 'Strikethrough', format: 'strikethrough' },
-  ],
-  link_title: false,
-  link_default_target: '_blank',
-  link_target_list: false,
-  disabled: props.readonly,
-  content_style: eventDetailStyle,
-  elementpath: false,
-  branding: false,
-  setup: (editor: any) => {
-    editor.ui.registry.addButton('heading', {
-      text: '見出し',
-      onAction: () => {
-        editor.execCommand('FormatBlock', false, 'h3')
-      },
-    })
-    editor.ui.registry.addButton('insertimage', {
-      text: '画像',
-      onAction: () => {
-        editor.execCommand('mceImage')
-      },
-    })
-  },
-  images_upload_handler: bodyImageUploadHandler,
-  image_description: false,
-}))
 </script>
 
 <template>
@@ -548,9 +482,12 @@ const tinymceInit = computed(() => ({
         <v-col cols="12">
           <v-validation :rules="props.readonly ? [] : [requiredHtmlValidator]" :validation-value="event.event_desc">
             <template #default="{ errorMessages }">
-              <div class="event-desc-editor" :class="{ 'event-desc-editor--error': errorMessages.value.length !== 0 }">
-                <Editor v-model="event.event_desc" :api-key="tinymceApiKey" :init="tinymceInit" />
-              </div>
+              <EventDescEditor
+                v-model="event.event_desc"
+                :readonly="props.readonly"
+                :error="errorMessages.value.length !== 0"
+                :upload-image="uploadEventDescImage"
+              />
               <div class="mt-2 text-subtitle-2">
                 <span>{{ $t('event_detail.event_desc_hint') }}</span>
               </div>
@@ -960,11 +897,6 @@ const tinymceInit = computed(() => ({
 /* 支払い設定: 補足文の行間 */
 .payment-hint {
   line-height: 1.55;
-}
-
-.event-desc-editor--error :deep(.tox-tinymce) {
-  border-color: rgb(var(--v-theme-error)) !important;
-  border-width: 1px !important;
 }
 
 /* v-row の負マージンで説明文との間隔が潰れないよう padding で確保 */

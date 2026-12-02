@@ -1,11 +1,17 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { sanitizeRichTextHtml } from '@shokujii/base/utils/sanitizeRichTextHtml'
+
 const props = defineProps<{ content: string; style?: string }>()
+
+// 保存済み HTML は利用者が書いたものなので、表示前に許可リストで絞る（#2444）
+const safeContent = computed(() => sanitizeRichTextHtml(props.content))
 </script>
 <template>
-  <div v-html="props.content" :class="$style['tiny-mce-viewer']" />
+  <div v-html="safeContent" :class="$style['rich-text-viewer']" />
 </template>
 <style module>
-.tiny-mce-viewer {
+.rich-text-viewer {
   h1,
   h2,
   h3,

@@ -31,24 +31,15 @@ const flyerSizes = [
     size: 'A5',
   },
 ]
-// HTMLのタグを削除する関数
-const stripHtmlTags = (html: string) => {
-  // <a>タグのリンクテキストを抽出し、リンクを削除
-  let textOnly = html.replace(/<a [^>]*>(.*?)<\/a>/gi, '$1')
-
-  // 残りのHTMLタグを削除
-  textOnly = textOnly.replace(/<[^>]+>/g, '')
-
-  // 不要な空白を削除
-  textOnly = textOnly.replace(/\s+/g, ' ')
-
-  // 前後の空白を削除
-  return textOnly.trim()
+// 開催内容の HTML から本文テキストだけを取り出す（表示は v-html を使わずテキストとして出す）
+const htmlToPlainText = (html: string) => {
+  const text = new DOMParser().parseFromString(html, 'text/html').body.textContent ?? ''
+  return text.replace(/\s+/g, ' ').trim()
 }
 const eventCoverUrl = computed(() => eventStore.coverImageUrl)
 const eventDesc = computed(() => {
   const desc = eventStore.event?.event_desc
-  return desc ? stripHtmlTags(desc) : ''
+  return desc ? htmlToPlainText(desc) : ''
 })
 const homeUrl = window.location.origin
 const eventPath = computed(() => {
@@ -111,7 +102,7 @@ const downloadFlyer = async (size: string) => {
             <!-- 右側: 説明文とロゴ -->
             <v-col class="description-container">
               <div class="event-description mb-2">
-                <div class="description-content" v-html="eventDesc"></div>
+                <div class="description-content">{{ eventDesc }}</div>
               </div>
               <div class="shop-logo">
                 <v-img :src="flyerLogoUrl" height="45.73" contain />

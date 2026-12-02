@@ -14,7 +14,7 @@ const props = withDefaults(
     /** ライトボックス先頭スライドのタイトル。未指定は空 */
     coverTitle?: string
     albums: PublicAlbumGalleryItem[]
-    /** ライトボックス末尾に追加（例: イベント説明 TinyMCE 内の画像）。順序はカバー → albums → 本配列 */
+    /** ライトボックス末尾に追加（例: イベント説明の本文中の画像）。順序はカバー → albums → 本配列 */
     lightboxAppendItems?: PublicAlbumGalleryItem[]
     maxThumbnails?: number
   }>(),

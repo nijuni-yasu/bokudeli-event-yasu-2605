@@ -96,7 +96,7 @@ export const useValidators = () => {
     return !reservedChars.test(value as string) || $t('validator.reserved_chars')
   }
 
-  /** TinyMCE 等の HTML 入力で、タグ除去後にテキストが空かつ有効な img も無ければ必須エラー */
+  /** 開催内容エディタ等の HTML 入力で、タグ除去後にテキストが空かつ有効な img も無ければ必須エラー */
   const requiredHtmlValidator = (value: unknown) => {
     const html = typeof value === 'string' ? value : ''
     if (extractImageSlidesFromHtml(html).length > 0) {

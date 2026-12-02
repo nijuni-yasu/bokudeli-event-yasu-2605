@@ -1,4 +1,4 @@
-/** TinyMCE 等の HTML 内の img を文書順で列挙する（同一 src はそのまま残す） */
+/** 開催内容エディタ等の HTML 内の img を文書順で列挙する（同一 src はそのまま残す） */
 export function extractImageSlidesFromHtml(html: string | undefined | null): { src: string; title: string }[] {
   if (html == null || html === '') {
     return []
