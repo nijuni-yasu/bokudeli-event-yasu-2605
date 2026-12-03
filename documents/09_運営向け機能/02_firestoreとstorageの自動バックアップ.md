@@ -521,7 +521,7 @@ gcloud storage du -s gs://<DEFAULT_BUCKET>/**
 | 1 回の API 呼び出し | `storageCopy.ts` の Storage クライアントを `IdempotencyStrategy.RetryAlways` にする。コピー先は同じパスへの上書きなので、やり直しても結果は変わらない |
 | 実行全体 | `firestoreExport*` / `storageBackup*` に `retryCount: 2`・`minBackoffSeconds: 60` を付け、失敗した実行を Scheduler が 2 回までやり直す |
 
-- Scheduler の応答待ちの上限（`attemptDeadline`）は Firebase が `timeoutSeconds` と同じ 1800 秒に設定する。前の実行が終わる前に再試行が始まることはない
+- Scheduler の応答待ちの上限（`attemptDeadline`）は Firebase が `timeoutSeconds` と同じ 1800 秒に設定する。また、並列コピーは 1 件が失敗しても同じ回の残りのコピーが終わるまで待ってから失敗を返す（`Promise.allSettled`）。前の実行の書き込みが残ったまま再試行が始まることはない
 - 再試行が 4:00 JST の保持削除と重なっても、当日分の `_inprogress` のみの run は削除対象から外れる（`Skipping in-progress Storage backup run (current period)`）
 - バックアップ用バケットが無い環境（development の `bokudeli-event-test-storage-backups` 等）では、`storageBackup*` が毎回失敗し、再試行の分だけ ERROR ログが増える
 
