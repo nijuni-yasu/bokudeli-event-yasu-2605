@@ -10,9 +10,9 @@
 | [x] | RC-2 | 6167526283 | 👌 修正不要 | — | — | — | 👀 確認のみ | — | Copilot overview。未解決 1 件として RC-3 のインライン指摘へのリンクを載せている<br>リンク先 `#discussion_r4782966746` は RC-3 として評価済み<br>目次自体に追加の修正要求は無い |
 | [x] | RC-3 | 4782966746 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 💾 データ, 🐛 実害 | 🔧 微修正 | S | 自己紹介や SNS が空のユーザーでは、converter が空の項目を `deleteField()` にするため、merge なしの `transaction.set` が拒否されてアバターを保存できない<br>`base/src/stores/user.ts` の `updateUserImageUrl`<br>全置換だと、モデルに無い `user_account` や `enterprise_id: null` も消える<br>`transaction.set(userRef, user, { merge: true })` にした |
 | [x] | RC-4 | 4783024345 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 💾 データ, 🐛 実害 | 🔧 微修正 | S | RC-3 と同じく、削除センチネルを含む User を merge なしで set しているため保存エラーになる<br>`base/src/stores/user.ts` の `updateUserImageUrl` と追加テスト<br>テストが converter と書き込みオプションの組み合わせを見ていない<br>merge を付け、テストで `{ merge: true }` を渡していることを確かめるようにした |
-
 | [x] | RC-5 | 7374944132 | 👌 修正不要 | — | — | — | 👀 確認のみ | — | 修正後の差分を Copilot が再レビューし、追加の指摘は無いと返した<br>PR トップレベルの会話コメント（merge の修正後）<br>RC-3 / RC-4 は解消済み、実環境でのアバター変更は未検証とのこと<br>コード変更は不要。実環境の確認は development で行う |
 | [x] | RC-6 | 6167751161 | 👌 修正不要 | — | — | — | 👀 確認のみ | — | Copilot overview が「Approval recommended」で、未解決の指摘は 0 件<br>前回の RC-3 を解消済みとして挙げている<br>目次自体に修正要求は無い |
+
 ---
 
 ## 評価セッション（2026-12-03 19:11・review-comments-evaluate）
