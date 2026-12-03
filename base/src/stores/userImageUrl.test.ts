@@ -56,8 +56,10 @@ describe('updateUserImageUrl', () => {
 
     expect(transactionGetMock).toHaveBeenCalledWith(userRef)
     expect(transactionSetMock).toHaveBeenCalledTimes(1)
-    const [ref, written] = transactionSetMock.mock.calls[0]
+    const [ref, written, options] = transactionSetMock.mock.calls[0]
     expect(ref).toBe(userRef)
+    // 空の項目は converter で deleteField() になり、merge なしの set では拒否される
+    expect(options).toEqual({ merge: true })
     expect(written).toBeInstanceOf(User)
     expect(written).toMatchObject({
       user_name: '山田',

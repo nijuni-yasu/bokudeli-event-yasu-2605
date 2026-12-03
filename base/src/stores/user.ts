@@ -54,6 +54,7 @@ export const getUserRef = (userId: string): DocumentReference<User> => {
 /**
  * user_image_url だけを差し替える。converter を通して全フィールドを書き戻すため、
  * Functions が更新するカウント等を古い値で上書きしないよう、最新のドキュメントを Transaction 内で読む。
+ * converter は空の項目を deleteField() にし、モデル外の項目（user_account 等）も持たないため、merge で書く。
  */
 export const updateUserImageUrl = async (userId: string, userImageUrl: string): Promise<void> => {
   const userRef = getUserRef(userId)
@@ -63,7 +64,7 @@ export const updateUserImageUrl = async (userId: string, userImageUrl: string): 
       throw new Error('User not found')
     }
     user.user_image_url = userImageUrl
-    transaction.set(userRef, user)
+    transaction.set(userRef, user, { merge: true })
   })
 }
 
