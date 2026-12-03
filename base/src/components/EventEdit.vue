@@ -128,7 +128,9 @@ const isValid4 = ref(false)
 
 type ProcessingState = null | 'creating' | 'saving' | 'submitting' | 'reserving'
 const processingState = ref<ProcessingState>(null)
-const isProcessing = computed(() => processingState.value != null)
+/** 開催内容の画像アップロード中。完了前に保存・遷移すると画像が抜けるため、処理中として扱いボタンを止める */
+const isDescImageUploading = ref(false)
+const isProcessing = computed(() => processingState.value != null || isDescImageUploading.value)
 
 /** 新規ウィザードで Step 3 の初回 Firestore 作成が完了したか */
 const hasFirestoreDraft = ref(false)
@@ -1345,6 +1347,7 @@ const stepperItems = computed(() => [
               <event-detail-card
                 v-model="event"
                 v-model:cover-image="coverImage"
+                v-model:desc-image-uploading="isDescImageUploading"
                 :subdomain-tags="communityStore.community?.subdomain_tags"
                 :album-manage-url="albumManageUrl"
                 :is-new="props.eventId == null && !hasFirestoreDraft"

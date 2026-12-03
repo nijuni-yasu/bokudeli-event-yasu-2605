@@ -78,6 +78,8 @@ const OFF_AMOUNT_STEP = 100
 
 const event = defineModel<BokudeliEvent>({ required: true })
 const coverImage = defineModel<File | null>('coverImage', { required: true })
+/** 開催内容の画像アップロード中か。親の保存ボタンを止めるために使う */
+const descImageUploading = defineModel<boolean>('descImageUploading', { default: false })
 const communityStore = useAppCommunityStore(event.value.community_account)
 const paymentUiStrategy = computed(() => props.paymentUiStrategy)
 // 新規作成中はまだイベントドキュメントが Firestore に存在しないため、
@@ -484,6 +486,7 @@ const uploadEventDescImage = async (file: File): Promise<string> => {
             <template #default="{ errorMessages }">
               <EventDescEditor
                 v-model="event.event_desc"
+                v-model:uploading="descImageUploading"
                 :readonly="props.readonly"
                 :error="errorMessages.value.length !== 0"
                 :upload-image="uploadEventDescImage"

@@ -46,7 +46,8 @@ const { t: $t } = useI18n()
 /** 赤の文字色。黒（本文色 #2E263DB3）を選んだときは色指定を外して本文色に戻す */
 const RED_COLOR = '#FF4C51'
 
-const uploading = ref(false)
+/** 画像アップロード中か。親はこれを見て保存ボタンを止める（アップロード前の保存で画像が抜けるのを防ぐ） */
+const uploading = defineModel<boolean>('uploading', { default: false })
 const uploadError = ref('')
 
 const insertImages = async (target: EventDescImageInsertTarget, files: File[], pos?: number): Promise<void> => {
