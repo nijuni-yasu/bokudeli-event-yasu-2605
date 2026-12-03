@@ -8,8 +8,8 @@ import {
   getDocs,
   onSnapshot,
   query,
+  runTransaction,
   setDoc,
-  updateDoc,
   where,
   type Unsubscribe,
   type DocumentReference,
@@ -49,6 +49,22 @@ const userConverter: FirestoreDataConverter<User> = {
  */
 export const getUserRef = (userId: string): DocumentReference<User> => {
   return doc(db, 'users', userId).withConverter(userConverter)
+}
+
+/**
+ * user_image_url だけを差し替える。converter を通して全フィールドを書き戻すため、
+ * Functions が更新するカウント等を古い値で上書きしないよう、最新のドキュメントを Transaction 内で読む。
+ */
+export const updateUserImageUrl = async (userId: string, userImageUrl: string): Promise<void> => {
+  const userRef = getUserRef(userId)
+  await runTransaction(db, async (transaction) => {
+    const user = (await transaction.get(userRef)).data()
+    if (user == null) {
+      throw new Error('User not found')
+    }
+    user.user_image_url = userImageUrl
+    transaction.set(userRef, user)
+  })
 }
 
 export const getUserById = async (userId: string): Promise<User | undefined> => {
@@ -155,7 +171,7 @@ export const useUserStore = (userId: string, options?: UseUserStoreOptions) => {
         throw new Error('Failed to resize image')
       }
 
-      await updateDoc(userRef, { user_image_url })
+      await updateUserImageUrl(userId, user_image_url)
       useUserImageCacheStore().bump(userId)
     }
 
