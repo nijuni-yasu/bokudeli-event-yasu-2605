@@ -4,7 +4,7 @@ import { runBackupRetentionCleanup } from './retention.js'
 import { copyDefaultStorageBucket } from './storageCopy.js'
 
 // GCS / Firestore の一時的なエラーで失敗した日は、Cloud Scheduler が 2 回までやり直す（#2514）。
-// Scheduler の応答待ち上限は timeoutSeconds と同じ 1800 秒なので、前の実行と重ならない。
+// Scheduler の応答待ち上限は timeoutSeconds と同じ 1800 秒で、Storage のコピーは失敗時も全件の終了を待ってから返すため、前の実行と重ならない。
 // 保持期間の削除は当日分の未完了の実行を飛ばすため、再試行中のコピーは消されない。
 const BACKUP_SCHEDULE_OPTIONS = {
   region: 'asia-northeast1' as const,

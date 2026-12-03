@@ -35,6 +35,19 @@ const chunkFiles = <T>(items: T[], size: number): T[][] => {
   return chunks
 }
 
+/**
+ * すべての処理が終わるまで待ってから、最初のエラーを投げる。
+ * Promise.all だと 1 件の失敗で先に返り、残りのコピーが関数の終了後も書き込み続けて、
+ * Scheduler の再試行（同じ prefix を消してコピーし直す）と重なる（#2514）。
+ */
+export const waitAllThenThrow = async (tasks: Promise<unknown>[]): Promise<void> => {
+  const results = await Promise.allSettled(tasks)
+  const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected')
+  if (failure != null) {
+    throw failure.reason
+  }
+}
+
 const copyFilesInParallel = async (
   files: File[],
   destBucket: ReturnType<Storage['bucket']>,
@@ -44,7 +57,7 @@ const copyFilesInParallel = async (
   let copiedCount = 0
 
   for (const chunk of chunkFiles(copyTargets, COPY_CONCURRENCY)) {
-    await Promise.all(
+    await waitAllThenThrow(
       chunk.map(async (file) => {
         const destPath = `${destPrefix}/${file.name}`
         await file.copy(destBucket.file(destPath))
