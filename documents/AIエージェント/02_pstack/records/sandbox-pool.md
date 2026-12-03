@@ -14,10 +14,12 @@
 
 | 環境 ID | git remote | GitHub リポジトリ | GCP / Firebase プロジェクト | user URL | partner URL | selectable | 直近の feature 系 branch | 直近 user デプロイ |
 | --- | --- | --- | --- | --- | --- | :---: | --- | --- |
-| sandbox2603 | `sandbox2603` | `nijuni-yasu/bokudeli-event-yasu-2603-2` | `bokudeli-event-yasu-2603` | https://bokudeli-event-yasu-2603.web.app | https://bokudeli-event-yasu-2603-admin.web.app | はい | `fix/2423`（台帳の現行予約） | 2026-10-09 `fix/2423` |
-| sandbox2606 | `sandbox2606` | `nijuni-yasu/bokudeli-event-yasu-2606` | `bokudeli-event-yasu-2606` | https://bokudeli-event-yasu-2606.web.app | https://bokudeli-event-yasu-2606-admin.web.app | はい | `doc/2398-pstack` | 2026-10-10 `doc/2398-pstack`（画像修正・user/storage） |
-| sandbox2607 | `sandbox2607` | `nijuni-yasu/bokudeli-event-yasu-2607` | `bokudeli-event-yasu-2607` | https://bokudeli-event-yasu-2607.web.app | https://bokudeli-event-yasu-2607-admin.web.app | はい | なし（Hosting は `development`） | 2026-10-10 `development`（画像修正・user/storage） |
-| sandbox2608 | `sandbox2608` | `nijuni-yasu/bokudeli-event-yasu-2608` | `bokudeli-event-yasu-2608` | https://bokudeli-event-yasu-2608.web.app | https://bokudeli-event-yasu-2608-admin.web.app | はい | `feat/957-form` | 2026-10-10 `feat/957-form`（画像修正・user/storage） |
+| sandbox2603 | `sandbox2603` | `nijuni-yasu/bokudeli-event-yasu-2603-2` | `bokudeli-event-yasu-2603` | https://bokudeli-event-yasu-2603.firebaseapp.com | https://bokudeli-event-yasu-2603-admin.web.app | はい | `fix/2423`（台帳の現行予約） | 2026-10-09 `fix/2423` |
+| sandbox2606 | `sandbox2606` | `nijuni-yasu/bokudeli-event-yasu-2606` | `bokudeli-event-yasu-2606` | https://bokudeli-event-yasu-2606.firebaseapp.com | https://bokudeli-event-yasu-2606-admin.web.app | はい | `doc/2398-pstack` | 2026-10-10 `doc/2398-pstack`（画像修正・user/storage） |
+| sandbox2607 | `sandbox2607` | `nijuni-yasu/bokudeli-event-yasu-2607` | `bokudeli-event-yasu-2607` | https://bokudeli-event-yasu-2607.firebaseapp.com | https://bokudeli-event-yasu-2607-admin.web.app | はい | なし（Hosting は `development`） | 2026-10-10 `development`（画像修正・user/storage） |
+| sandbox2608 | `sandbox2608` | `nijuni-yasu/bokudeli-event-yasu-2608` | `bokudeli-event-yasu-2608` | https://bokudeli-event-yasu-2608.firebaseapp.com | https://bokudeli-event-yasu-2608-admin.web.app | はい | `feat/957-form` | 2026-10-10 `feat/957-form`（画像修正・user/storage） |
+
+user URL は `firebaseapp.com` を使う。同じ Hosting の `web.app` では Google ログインできない（#1965。2026-12-03 に sandbox2603 で確認）。台帳の `user_url` も同じ値にそろえる。
 
 共通: 2606〜2608 の構築手順は [sandbox2606-2608_環境構築手順.md](../../firebaseプロジェクト/sandbox2606-2608_環境構築手順.md)。**test データ移行は完了**（Firestore import / 0004 / `pass_code.user_email` / Storage コピー。2026-10-10）。
 

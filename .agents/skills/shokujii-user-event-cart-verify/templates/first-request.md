@@ -18,7 +18,7 @@
 ### 完了条件
 
 1. 予約 sandbox で、新しいブラウザから**人のログイン補助なし**に `pstack.participant@verify.shokujii.test` として認証する（D-05）。`verification_run_id` と受け口 OTP を使う。
-2. `https://bokudeli-event-yasu-2603.web.app/c/pstack-verify/e/pstack-event-cart-001` を開き、`pstack検証弁当` を数量 1 でカートに追加する。
+2. `https://bokudeli-event-yasu-2603.firebaseapp.com/c/pstack-verify/e/pstack-event-cart-001` を開き、`pstack検証弁当` を数量 1 でカートに追加する。
 3. `/cart` でメニュー名 `pstack検証弁当` と個数 `1` が一致することを確認する。決済確定はしない。
 
 ### 許可範囲
