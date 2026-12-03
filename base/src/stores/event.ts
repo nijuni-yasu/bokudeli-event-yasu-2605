@@ -56,7 +56,7 @@ import type { EventStoreOptions } from '@shokujii/base/stores/eventStoreOptions.
 import { resizeImage } from '@shokujii/base/utils/image.js'
 import { uploadImage, convertStoragePathToURL } from '@shokujii/base/utils/storage.js'
 
-const TINYMCE_MAX_IMAGE_SIZE = 600
+const EVENT_DESC_MAX_IMAGE_SIZE = 600
 
 /** メニューの onSnapshot がスナップショットもエラーも返さないとき、この時間で張り直す。 */
 const MENU_LISTEN_SILENCE_MS = 8000
@@ -471,14 +471,14 @@ export const useEventStore = (target: string | BokudeliEvent, options: EventStor
       _coverImageCacheBuster.value = Date.now()
     }
 
-    const uploadTinymceImage = async (image: File): Promise<string> => {
+    const uploadEventDescImage = async (image: File): Promise<string> => {
       const eventRef = await getEventRef()
       const communityId = eventRef.parent?.parent?.id
       if (communityId == null) {
         console.warn(`These values must be set. eventRef: ${eventRef} communityId: ${communityId}`)
         throw new Error('communityId is undefined. Cannot upload image during new event creation.')
       }
-      const resized = await resizeImage(image, TINYMCE_MAX_IMAGE_SIZE)
+      const resized = await resizeImage(image, EVENT_DESC_MAX_IMAGE_SIZE)
       const storagePath = generateTinymceImageStoragePath(communityId, eventId)
       await uploadImage(resized, storagePath)
       return convertStoragePathToURL(storagePath)
@@ -861,7 +861,7 @@ export const useEventStore = (target: string | BokudeliEvent, options: EventStor
       getLoadedMenus,
       updateEvent,
       updateCoverImage,
-      uploadTinymceImage,
+      uploadEventDescImage,
       addToCart,
       removeFromCart,
       confirmOrder,

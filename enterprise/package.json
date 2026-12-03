@@ -21,7 +21,6 @@
     "@channel.io/channel-web-sdk-loader": "^2.0.0",
     "@shokujii/base": "file:../base",
     "@shokujii/common": "file:../common",
-    "@tinymce/tinymce-vue": "^6",
     "apexcharts": "^5.15.2",
     "vue-draggable-next": "^2.3.0",
     "vue-easy-lightbox": "^1.19.0",

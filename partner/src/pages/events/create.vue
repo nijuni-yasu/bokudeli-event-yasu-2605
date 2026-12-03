@@ -132,6 +132,8 @@ if (route.query.id != null) {
 const event = ref<BokudeliEvent>(_event)
 
 const isLoading = ref(false)
+/** 開催内容の画像アップロード中。完了前に保存すると画像が抜けるため、保存ボタンを止める */
+const isDescImageUploading = ref(false)
 const isValid = ref(false)
 const coverImage = ref<File | null>(null)
 
@@ -202,6 +204,7 @@ onUnmounted(() => {
         <EventDetailCard
           v-model="event"
           v-model:coverImage="coverImage"
+          v-model:descImageUploading="isDescImageUploading"
           :readonly-pf-members-visible-settings="event.event_status.value !== 'in_draft'"
           :readonlyDeadline="event.event_status.value !== 'in_draft'"
           :subdomainTags="community.subdomain_tags"
@@ -214,7 +217,7 @@ onUnmounted(() => {
             color="primary"
             size="large"
             variant="tonal"
-            :disabled="!isValid"
+            :disabled="!isValid || isDescImageUploading"
             :loading="isLoading"
             @click="submit(false)"
           >
@@ -225,7 +228,7 @@ onUnmounted(() => {
             class="ml-4"
             color="primary"
             size="large"
-            :disabled="!isValid"
+            :disabled="!isValid || isDescImageUploading"
             :loading="isLoading"
             @click="submit(true)"
           >

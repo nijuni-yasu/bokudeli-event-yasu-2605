@@ -38,7 +38,7 @@ import EventDiscountChip from '@shokujii/base/components/EventDiscountChip.vue'
 import LineIcon from '@shokujii/base/icons/line'
 import { type BokudeliPartnerShop } from '@shokujii/base/stores/partner.js'
 import { usePartnerStore } from '@shokujii/base/stores/partner'
-import TinyMCEViewer from '@shokujii/base/components/TinyMCEViewer.vue'
+import RichTextViewer from '@shokujii/base/components/RichTextViewer.vue'
 import MinimumParticipantsDialog from '@shokujii/base/components/MinimumParticipantsDialog.vue'
 import PublicAlbumGallery from '@shokujii/base/components/PublicAlbumGallery.vue'
 import { extractImageSlidesFromHtml } from '@shokujii/base/utils/extractImagesFromHtml'
@@ -413,7 +413,7 @@ const shareButtonElevation = computed(() => (display.xs.value ? 0 : 2))
         </v-card-text>
         <v-divider class="custom-divider mt-0 mb-3" />
         <v-card-text class="pt-0">
-          <tiny-m-c-e-viewer :content="event.event_desc" class="event-content" />
+          <rich-text-viewer :content="event.event_desc" class="event-content" />
         </v-card-text>
 
         <div v-if="shouldShowParticipantsSection" class="mb-6">
