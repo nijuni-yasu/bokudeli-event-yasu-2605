@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { getStorage } from 'firebase-admin/storage'
-import sharp from 'sharp'
+import sharp, { type Region, type ResizeOptions } from 'sharp'
 import type { EventMemberOrder } from '@shokujii/common/schemas/EventMemberOrder.js'
 import { sortEventMemberOrdersForPartnerDetail } from '@shokujii/common/utils/eventMemberOrderSort.js'
 import { formatNamesPrintMenuLabel, formatNamesPrintUserName } from '@shokujii/common/utils/menuOption.js'
@@ -55,8 +55,8 @@ const resizeAndCropImage = async (imageBuffer: Buffer, targetWidth: number, targ
     const originalAspectRatio = originalWidth / originalHeight
     const targetAspectRatio = targetWidth / targetHeight
 
-    let resizeOptions: sharp.ResizeOptions
-    let extractOptions: sharp.Region | null = null
+    let resizeOptions: ResizeOptions
+    let extractOptions: Region | null = null
 
     if (originalAspectRatio > targetAspectRatio) {
       const newHeight = targetHeight

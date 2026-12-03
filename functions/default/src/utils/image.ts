@@ -1,4 +1,4 @@
-import sharp from 'sharp'
+import sharp, { type ResizeOptions } from 'sharp'
 
 /**
  * Resize image to fit within the given size while maintaining aspect ratio.
@@ -18,7 +18,7 @@ export const resizeImage = async (imageBuffer: Buffer, size: number): Promise<Bu
   // It means metadata.width and metadata.height are guaranteed to be defined as number and not null or undefined.
   const width = metadata.width
   const height = metadata.height
-  const options: sharp.ResizeOptions = {
+  const options: ResizeOptions = {
     withoutEnlargement: true,
   }
   if (width > height) {

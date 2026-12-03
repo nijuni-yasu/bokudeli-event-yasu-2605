@@ -2,7 +2,7 @@ import path from 'path'
 import { pipeline } from 'stream/promises'
 import axios from 'axios'
 import QRCode from 'qrcode'
-import sharp from 'sharp'
+import sharp, { type Region, type ResizeOptions } from 'sharp'
 import { getAuth } from 'firebase-admin/auth'
 import { onRequest, HttpsError } from 'firebase-functions/https'
 import { convertHtmlToPlaneText } from '@shokujii/common/utils/converter.js'
@@ -60,8 +60,8 @@ const resizeAndCropImage = async (
     const originalAspectRatio = metadata.width / metadata.height
     const targetAspectRatio = targetWidth / targetHeight
 
-    let resizeOptions: sharp.ResizeOptions = {}
-    let extractOptions: sharp.Region = { left: 0, top: 0, width: 0, height: 0 }
+    let resizeOptions: ResizeOptions = {}
+    let extractOptions: Region = { left: 0, top: 0, width: 0, height: 0 }
 
     if (originalAspectRatio > targetAspectRatio) {
       const newHeight = targetHeight
