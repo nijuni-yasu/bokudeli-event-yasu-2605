@@ -13,7 +13,7 @@
 | [x] | RC-7 | 4768417417 | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害 | 🔧 微修正 | S | https:example.com や https:/example.com が new URL の検証を通る<br>normalizeLinkUrl.ts<br>href に入れると現在サイトへの相対 URL として解決され、検証した URL とリンク先が食い違う<br>http:// または https:// まで揃っていない、スキームらしき入力は拒否する |
 | [x] | RC-8 | 4768417501 | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 👤 UX | 🔧 微修正 | S | サニタイズの許可属性に start と type が無い<br>sanitizeRichTextHtml.ts の ALLOWED_ATTR<br>保存済みの ol start=3 や type=a が公開画面で 1 始まり・数字に変わる<br>start と type を許可し、残ることをテストで固定する |
 | [x] | RC-9 | 4768480772 | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 👤 UX | 🔧 微修正 | S | ol start=3 のリストの開始番号がサニタイズで削除され 1 から表示される<br>sanitizeRichTextHtml.ts の ALLOWED_ATTR<br>エディタと公開画面で番号が食い違う<br>RC-8 と同じ修正で解消 |
-| [ ] | RC-10 | 7350472610 | 🟡 修正提案 | 未着手 | ❓ 要確認 | 👤 UX, 💾 データ | 🔧 微修正 | M | 画像アップロードの完了前でも、親画面の保存・遷移ボタンが押せる<br>EventDescEditor.vue の insertImages と、保存ボタンを持つ EventEdit.vue・partner の events/create.vue<br>完了前に保存すると、その画像が本文に入らないまま保存される<br>アップロード中は保存を止めるか完了を待つ。UX の決定と複数画面の変更が要るため未着手 |
+| [x] | RC-10 | 7350472610 | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 👤 UX, 💾 データ | 🔧 微修正 | M | 画像アップロードの完了前でも、親画面の保存・遷移ボタンが押せる<br>EventDescEditor.vue の insertImages と、保存ボタンを持つ EventEdit.vue・partner の events/create.vue<br>完了前に保存すると、その画像が本文に入らないまま保存される<br>利用者の判断で、アップロード中は保存・申請・ステップ移動のボタンを無効にした |
 | [x] | RC-11 | 7350472610 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害, 👤 UX | 🔧 微修正 | S | 指でハンドルを動かしても、画像のサイズ変更が確定しない<br>eventDescEditorExtensions.ts の EventDescImage（Tiptap 3.35.1 の ResizableNodeView は touchend を受けない）<br>スマホ・タブレットで変えたサイズが保存されず、リサイズ中の状態も解除されない<br>タッチ終了・中断時に mouseup を送り、既存の確定と後片付けを通す |
 | [x] | RC-12 | 7350472610 | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 👤 UX | 🔧 微修正 | S | 元に戻すで画像の width / height 属性が戻っても、編集画面の表示サイズが残る<br>eventDescEditorExtensions.ts の EventDescImage（ResizableNodeView の update が表示サイズを付け直さない）<br>保存される HTML と編集画面の見た目が食い違う<br>NodeView の update で、属性から表示サイズを付け直す |
 
@@ -776,7 +776,7 @@ Useful? React with 👍 / 👎.
 
 | 対応 | RC | GitHub id | 評価 | ステータス | PRスコープ | ラベル | 種別 | 工数 | 要約 |
 |:----:|:---|:---|:---|:---|:---|:---|:---|:---|:---|
-| [ ] | RC-10 | 7350472610 | 🟡 修正提案 | 未着手 | ❓ 要確認 | 👤 UX, 💾 データ | 🔧 微修正 | M | 画像アップロードの完了前でも、親画面の保存・遷移ボタンが押せる<br>EventDescEditor.vue の insertImages と、保存ボタンを持つ EventEdit.vue・partner の events/create.vue<br>完了前に保存すると、その画像が本文に入らないまま保存される<br>アップロード中は保存を止めるか完了を待つ。UX の決定と複数画面の変更が要るため未着手 |
+| [x] | RC-10 | 7350472610 | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 👤 UX, 💾 データ | 🔧 微修正 | M | 画像アップロードの完了前でも、親画面の保存・遷移ボタンが押せる<br>EventDescEditor.vue の insertImages と、保存ボタンを持つ EventEdit.vue・partner の events/create.vue<br>完了前に保存すると、その画像が本文に入らないまま保存される<br>利用者の判断で、アップロード中は保存・申請・ステップ移動のボタンを無効にした |
 | [x] | RC-11 | 7350472610 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害, 👤 UX | 🔧 微修正 | S | 指でハンドルを動かしても、画像のサイズ変更が確定しない<br>eventDescEditorExtensions.ts の EventDescImage（Tiptap 3.35.1 の ResizableNodeView は touchend を受けない）<br>スマホ・タブレットで変えたサイズが保存されず、リサイズ中の状態も解除されない<br>タッチ終了・中断時に mouseup を送り、既存の確定と後片付けを通す |
 | [x] | RC-12 | 7350472610 | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 👤 UX | 🔧 微修正 | S | 元に戻すで画像の width / height 属性が戻っても、編集画面の表示サイズが残る<br>eventDescEditorExtensions.ts の EventDescImage（ResizableNodeView の update が表示サイズを付け直さない）<br>保存される HTML と編集画面の見た目が食い違う<br>NodeView の update で、属性から表示サイズを付け直す |
 
@@ -798,13 +798,13 @@ Useful? React with 👍 / 👎.
 
 - 🚨 [必須修正：アップロード中の保存](https://github.com/nijuniinc/bokudeli-event-new/blob/716e7bd08bcb66643de0561afb9c83527c73c8cd/base/src/components/eventcreate/EventDescEditor.vue#L52-L57)：画像挿入前でも親画面から保存・遷移でき、画像が保存されません。完了まで保存・遷移を待つ必要があります。
 
-**コメント要約**: 画像アップロードの完了前でも、親画面の保存・遷移ボタンが押せる。EventDescEditor.vue の insertImages と、保存ボタンを持つ EventEdit.vue・partner の events/create.vue。完了前に保存すると、その画像が本文に入らないまま保存される。アップロード中は保存を止めるか完了を待つ。UX の決定と複数画面の変更が要るため未着手
+**コメント要約**: 画像アップロードの完了前でも、親画面の保存・遷移ボタンが押せる。EventDescEditor.vue の insertImages と、保存ボタンを持つ EventEdit.vue・partner の events/create.vue。完了前に保存すると、その画像が本文に入らないまま保存される。利用者の判断で、アップロード中は保存・申請・ステップ移動のボタンを無効にした
 
 **評価**: 🟡 修正提案
 
-**ステータス**: 未着手
+**ステータス**: ✅ 対応済み
 
-**PRスコープ**: ❓ 要確認
+**PRスコープ**: 📌 スコープ内
 
 **ラベル**: 👤 UX, 💾 データ
 
@@ -812,7 +812,9 @@ Useful? React with 👍 / 👎.
 
 **想定工数**: M
 
-**判断理由**: 指摘は妥当。ただし保存した本文が壊れるわけではなく、アップロード中の画像が入らないだけで、利用者が画面で気づける。TinyMCE 時代も、アップロード完了前に保存すると blob: URL のまま保存され得た。直すには、エディタのアップロード状態を EventDetailCard 経由で EventEdit.vue（下書き保存・申請・更新の複数経路）と partner の events/create.vue に伝える必要がある。保存ボタンを無効にするか完了を待つかは UX の判断なので、❓ 要確認・工数 M とし、自動修正しない。Copilot は 🚨 としたが、データ破損や金銭影響はないため 🟡 と評価する
+**判断理由**: （2026-12-03 追記）利用者が「保存ボタンを無効化する方向」と判断したため、📌 スコープ内として対応した。EventDescEditor の uploading を v-model で EventDetailCard の descImageUploading に渡し、EventEdit.vue では isProcessing に含めて戻る・次へ・下書き保存・申請を止める。partner の events/create.vue では下書き保存・更新と申請ボタンを止める。
+
+（評価時）指摘は妥当。ただし保存した本文が壊れるわけではなく、アップロード中の画像が入らないだけで、利用者が画面で気づける。TinyMCE 時代も、アップロード完了前に保存すると blob: URL のまま保存され得た。直すには、エディタのアップロード状態を EventDetailCard 経由で EventEdit.vue（下書き保存・申請・更新の複数経路）と partner の events/create.vue に伝える必要がある。保存ボタンを無効にするか完了を待つかは UX の判断なので、❓ 要確認・工数 M とし、自動修正しない。Copilot は 🚨 としたが、データ破損や金銭影響はないため 🟡 と評価する
 
 ---
 ### RC-11（GitHub id: 7350472610）
