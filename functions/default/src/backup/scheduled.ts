@@ -3,11 +3,16 @@ import { exportFirestore } from './firestoreExport.js'
 import { runBackupRetentionCleanup } from './retention.js'
 import { copyDefaultStorageBucket } from './storageCopy.js'
 
+// GCS / Firestore の一時的なエラーで失敗した日は、Cloud Scheduler が 2 回までやり直す（#2514）。
+// Scheduler の応答待ち上限は timeoutSeconds と同じ 1800 秒なので、前の実行と重ならない。
+// 保持期間の削除は当日分の未完了の実行を飛ばすため、再試行中のコピーは消されない。
 const BACKUP_SCHEDULE_OPTIONS = {
   region: 'asia-northeast1' as const,
   timeZone: 'Asia/Tokyo',
   memory: '2GiB' as const,
   timeoutSeconds: 1800,
+  retryCount: 2,
+  minBackoffSeconds: 60,
 }
 
 // 溜まった過去分の削除に時間がかかるため、バックアップ本体と同じ上限にする（#2486）

@@ -1,4 +1,4 @@
-import { Storage, type File, type GetFilesOptions } from '@google-cloud/storage'
+import { IdempotencyStrategy, Storage, type File, type GetFilesOptions } from '@google-cloud/storage'
 import { getStorage } from 'firebase-admin/storage'
 import { DateTime } from 'luxon'
 import { createModuleLogger } from '../utils/logger.js'
@@ -17,6 +17,15 @@ const logger = createModuleLogger('backup')
 
 const PAGE_SIZE = 500
 const COPY_CONCURRENCY = 10
+
+/**
+ * GCS は一時的に 500 を返すことがある（本番 2026-11-11・11-29・12-01 にコピー途中で失敗し、その日の分が抜けた。#2514）。
+ * 既定の RetryConditional では、事前条件の無い copy は再試行されない。
+ * バックアップの書き込みは同じパスへの上書きか削除だけなので、何度やり直しても結果は変わらない。そのため常に再試行する。
+ * 万一ここで失敗しても、Scheduler の retryCount で実行全体をやり直す（scheduled.ts）。
+ */
+export const createBackupStorageClient = (): Storage =>
+  new Storage({ retryOptions: { idempotencyStrategy: IdempotencyStrategy.RetryAlways } })
 
 const chunkFiles = <T>(items: T[], size: number): T[][] => {
   const chunks: T[][] = []
@@ -67,7 +76,7 @@ export const copyDefaultStorageBucket = async (tier: BackupTier, scheduleTimeIso
     workPrefix,
   })
 
-  const storage = new Storage()
+  const storage = createBackupStorageClient()
   const sourceBucket = storage.bucket(sourceBucketName)
   const destBucket = storage.bucket(destBucketName)
 
