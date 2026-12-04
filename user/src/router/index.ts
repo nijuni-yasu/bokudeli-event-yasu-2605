@@ -1,39 +1,14 @@
-import { FirebaseError } from 'firebase/app'
-import {
-  type User,
-  type UserCredential,
-  fetchSignInMethodsForEmail,
-  getAdditionalUserInfo,
-  getAuth,
-  onAuthStateChanged,
-} from 'firebase/auth'
+import { type User, type UserCredential, getAuth, onAuthStateChanged } from 'firebase/auth'
 import type { Router } from 'vue-router'
 import * as ChannelService from '@channel.io/channel-web-sdk-loader'
-import { getI18n } from '@shokujii/base/plugins/i18n/index.js'
 import { useCommunityStore, type CommunityStore } from '@shokujii/base/stores/community.js'
 import { useConfigStore } from '@shokujii/base/stores/config.js'
 import { useEventStore, type EventStore } from '@shokujii/base/stores/event.js'
 import { FIRESTORE_LOADING } from '@shokujii/base/utils/const.js'
 import { reportClientError } from '@shokujii/base/utils/reportClientError.js'
 import { isInAppBrowser } from '@shokujii/base/utils/browser'
-import { credentialFromError, updateProfileFromProviders } from '@shokujii/base/utils/providerService'
-import { recordLastLoginFromCredential } from '@shokujii/base/utils/lastLoginProvider.js'
-import { setPendingToast } from '@shokujii/base/utils/pendingToast.js'
-import {
-  clearPendingLinkRequest,
-  getRedirectPath,
-  handleRedirect,
-  isProviderIdType,
-  resolveLinkageCompletedProviderId,
-  setRedirectPath,
-} from '@shokujii/base/utils/redirect'
-import {
-  rejectNewUserOnLogin,
-  alertExistsCredential,
-  alertProfileLinkageFailed,
-  handleProfileUpdateFailure,
-  signOutBestEffort,
-} from './authEntryGuards.js'
+import { getRedirectPath, handleRedirect, setRedirectPath } from '@shokujii/base/utils/redirect'
+import { resolveAuthErrorNavigation, resolveAuthSuccessNavigation } from './authReturnNavigation.js'
 import { getManageCommunityListPath, getUnauthenticatedEntry } from './utils'
 import { isEnterpriseUserFromClaims } from '@shokujii/base/utils/enterpriseUserClaims.js'
 import { resolveDocumentTitle } from './documentTitle.js'
@@ -59,21 +34,7 @@ const isLoginRequired = (path: string) => {
   )
 }
 
-type RouterTranslate = (key: string, values?: Record<string, string>) => string
-
-const routerTranslate = (): RouterTranslate => getI18n().global.t as RouterTranslate
-
 export const setupRouter = (router: Router) => {
-  const setLinkageCompletedPendingToast = (providerId: string): void => {
-    const t = routerTranslate()
-    setPendingToast(
-      t('profile.linkage_completed', {
-        snsName: t(`sns_name['${providerId}']`),
-      }),
-      'success',
-    )
-  }
-
   // 初期化時かログアウト時かを識別するため、前回のユーザー状態を保持
   let lastUser: User | null = null
 
@@ -182,73 +143,7 @@ export const setupRouter = (router: Router) => {
         user = await waitAdminAuthentication()
         userCredential = await handleRedirect(user)
       } catch (err: unknown) {
-        if (err instanceof FirebaseError && err.code === 'auth/account-exists-with-different-credential') {
-          if (to.path === '/profile') {
-            clearPendingLinkRequest()
-            const pendingCred = credentialFromError(err)
-            alertExistsCredential(pendingCred?.providerId)
-            return
-          }
-          const pendingCred = credentialFromError(err)
-          // email が同じ時に発生するエラーなので、email は必ず存在する
-          const email = err.customData!.email as string
-          const methods = await fetchSignInMethodsForEmail(getAuth(), email)
-          const existingProviderId = methods[0]
-          if (existingProviderId == null || !isProviderIdType(existingProviderId)) {
-            // 既存がメールのみ、またはカスタムトークンログインで methods が空の場合
-            const pendingProviderId = pendingCred?.providerId
-            return {
-              path: '/pass-code',
-              state: { email, mode: 'login' },
-              ...(pendingProviderId != null && isProviderIdType(pendingProviderId)
-                ? { query: { pid: pendingProviderId } }
-                : {}),
-            }
-          } else {
-            return {
-              path: getUnauthenticatedEntry(),
-              query: { ...to.query, pid1: pendingCred?.providerId, pid2: existingProviderId },
-            }
-          }
-        }
-        console.error(err)
-        if (to.path === '/profile') {
-          clearPendingLinkRequest()
-          if (err instanceof FirebaseError) {
-            if (err.code === 'auth/credential-already-in-use') {
-              alertExistsCredential(credentialFromError(err)?.providerId)
-            } else {
-              const pendingCred = credentialFromError(err)
-              alertProfileLinkageFailed(pendingCred?.providerId ?? userCredential?.providerId ?? undefined)
-            }
-          } else {
-            alertProfileLinkageFailed(userCredential?.providerId ?? undefined)
-          }
-          return
-        }
-        // 今のところ router からは notification を出せないので window.alert で代用
-        // useI18n() は plugin の中からは使えないので、 getI18n で直接取得する
-        const i18n = getI18n()
-        if (err instanceof FirebaseError) {
-          const pendingCred = credentialFromError(err)
-          if (err.code === 'auth/credential-already-in-use') {
-            window.alert(
-              // @ts-expect-error i18n.global.t の型がユニオンになってしまう TODO 直し方確認
-              i18n.global.t('user.exists_credential', {
-                // @ts-expect-error i18n.global.t の型がユニオンになってしまう
-                snsName: i18n.global.t(`sns_name['${pendingCred.providerId}']`),
-              }),
-            )
-          } else {
-            window.alert(
-              // @ts-expect-error i18n.global.t の型がユニオンになってしまう
-              i18n.global.t('login.login_fail', { sns_name: i18n.global.t(`sns_name['${pendingCred.providerId}']`) }),
-            )
-          }
-        } else {
-          window.alert('Error')
-        }
-        return
+        return await resolveAuthErrorNavigation(to, err, userCredential)
       }
 
       // 未ログインのときは無駄な通信が発生するのでここで終了
@@ -265,89 +160,7 @@ export const setupRouter = (router: Router) => {
         return undefined
       }
 
-      if (to.path === '/login' && userCredential != null) {
-        const aui = getAdditionalUserInfo(userCredential)
-        if (aui?.isNewUser === true) {
-          try {
-            await rejectNewUserOnLogin(userCredential)
-          } catch (err) {
-            console.error(err)
-            await signOutBestEffort()
-            const i18n = getI18n()
-            window.alert(
-              // @ts-expect-error i18n.global.t の型がユニオンになってしまう TODO 直し方確認
-              i18n.global.t('login.login_fail', {
-                // @ts-expect-error i18n.global.t の型がユニオンになってしまう
-                sns_name: i18n.global.t(`sns_name['${userCredential.providerId}']`),
-              }),
-            )
-            return
-          }
-          const i18n = getI18n()
-          window.alert(
-            // @ts-expect-error i18n.global.t の型がユニオンになってしまう TODO 直し方確認
-            i18n.global.t('login.not_registered'),
-          )
-          return { path: '/register', query: to.query }
-        }
-      }
-
-      let shokujiiUser = null
-      try {
-        const response = await updateProfileFromProviders(userCredential)
-        shokujiiUser = response?.data?.user ?? null
-      } catch (err) {
-        return await handleProfileUpdateFailure(to.path, to.query, userCredential, err)
-      }
-
-      if (shokujiiUser == null) {
-        return await handleProfileUpdateFailure(to.path, to.query, userCredential)
-      }
-
-      const providerIdForToast = resolveLinkageCompletedProviderId(userCredential, to.path)
-      if (providerIdForToast != null) {
-        setLinkageCompletedPendingToast(providerIdForToast)
-      }
-
-      // profile に戻ってきた場合はリンクなので画面はそのまま
-      if (to.path === '/profile') {
-        return
-      }
-
-      if (userCredential != null) {
-        recordLastLoginFromCredential(userCredential)
-      }
-
-      // メールアドレスが無い場合はメールアドレス設定へ
-      if (!shokujiiUser.user_email) {
-        return {
-          path: '/register/email',
-        }
-      }
-
-      let isNewUser = history.state?.isNewUser ?? false
-      // プロフィールが埋まっていても新規ユーザーのときだけ動作を変える
-      if (userCredential != null) {
-        const aui = getAdditionalUserInfo(userCredential)
-        isNewUser ||= aui?.isNewUser ?? false
-      }
-
-      // プロフィール名かアイコンが設定されていなければ、登録完了（プロフィール登録誘導）へ
-      if (!shokujiiUser.user_name || !shokujiiUser.user_image_url) {
-        return {
-          path: '/register/complete',
-          state: { isNewUser },
-        }
-      }
-
-      if (isNewUser) {
-        return {
-          path: '/profile',
-          state: { isNewUser },
-        }
-      }
-      // 元いたページへ
-      return getRedirectPath() ?? '/'
+      return await resolveAuthSuccessNavigation(to, userCredential, history.state?.isNewUser ?? false)
     }
   })
 

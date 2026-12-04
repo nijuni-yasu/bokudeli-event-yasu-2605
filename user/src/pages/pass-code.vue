@@ -29,7 +29,11 @@ import {
   peekPendingLinkRequest,
   startPendingProviderLink,
 } from '@shokujii/base/utils/redirect'
-import { updateProfileFromProviders, type ProviderIdType } from '@shokujii/base/utils/providerService'
+import {
+  isPopupCancelledError,
+  updateProfileFromProviders,
+  type ProviderIdType,
+} from '@shokujii/base/utils/providerService'
 import {
   parsePassCodeLinkProviderId,
   runPassCodeMountAutoLinkageSetup,
@@ -161,26 +165,25 @@ const completePendingLinkAfterEmailLogin = async (): Promise<'linked' | 'skipped
     if (userCredential == null) {
       return 'skipped'
     }
-    // 本番は linkWithRedirect により /pass-code へ復帰し、router/index.ts が
-    // handleRedirect / updateProfileFromProviders / 完了トーストを処理する。
-    // DEV のみ linkWithPopup が同期的に UserCredential を返すため、ここで同期処理する。
-    if (import.meta.env.DEV) {
-      await updateProfileFromProviders(userCredential)
-      setPendingToast(
-        $t('profile.linkage_completed', {
-          snsName: $t(`sns_name['${userCredential.providerId}']`),
-        }),
-        'success',
-      )
-      const redirectPath = getRedirectPath() ?? '/'
-      await router.push(redirectPath)
-      return 'linked'
-    }
+    // ポップアップで連携できたときは、ここで後処理する（#1965）。
+    // ポップアップがブロックされたときは linkWithRedirect で /pass-code へ復帰し、
+    // router/index.ts が handleRedirect / updateProfileFromProviders / 完了トーストを処理する（ここには戻らない）。
+    await updateProfileFromProviders(userCredential)
+    setPendingToast(
+      $t('profile.linkage_completed', {
+        snsName: $t(`sns_name['${userCredential.providerId}']`),
+      }),
+      'success',
+    )
+    const redirectPath = getRedirectPath() ?? '/'
+    await router.push(redirectPath)
     return 'linked'
   } catch (error: unknown) {
     clearPendingLinkRequest()
     clearLinkageCompletedToast()
-    if (error instanceof FirebaseError) {
+    if (isPopupCancelledError(error)) {
+      notification.show($t('profile.linkage_cancelled', { snsName }), 'info')
+    } else if (error instanceof FirebaseError) {
       notification.show($t('profile.linkage_failed', { snsName }), 'error')
     } else {
       notification.show($t('profile.linkage_failed_generic'), 'error')

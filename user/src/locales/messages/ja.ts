@@ -588,6 +588,7 @@ export default {
   login: {
     login_fail: '{sns_name}ログインできませんでした',
     login_fail_generic: 'ログインできませんでした。',
+    login_cancelled: 'ログインがキャンセルされました',
     title: 'ログイン',
     brand_welcome: 'おかえりなさい👋',
     please_login_below: `<a href="${LEGAL_URLS.terms}" target="_blank" rel="noopener noreferrer">「利用規約」</a> および <a href="${LEGAL_URLS.privacy}" target="_blank" rel="noopener noreferrer">「プライバシーポリシー」</a> に同意の上、下記のいずれかの方法でログインしてください。`,
@@ -621,6 +622,7 @@ export default {
     sns_register: '{sns_name}で新規登録',
     register_fail: '{sns_name}新規登録できませんでした',
     register_fail_generic: '新規登録できませんでした。',
+    register_cancelled: '新規登録がキャンセルされました',
     already_registered: 'このメールアドレスはすでに登録されています。ログインしてください。',
     already_registered_login_code: 'このメールアドレスはすでに登録されています。ログイン用のコードを送信しました。',
     link_dialog_body:
@@ -695,6 +697,7 @@ export default {
     unlink_completed: '{snsName}の連携を解除しました',
     linkage_failed: '{snsName}との連携に失敗しました',
     linkage_failed_generic: 'アカウント連携に失敗しました。',
+    linkage_cancelled: '{snsName}との連携がキャンセルされました',
     unlink_failed: '{snsName}の連携解除に失敗しました',
     account_delete: 'アカウント削除',
     account_delete_description:

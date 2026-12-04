@@ -1,26 +1,27 @@
 <script setup lang="ts">
 import { FirebaseError } from 'firebase/app'
-import { getAdditionalUserInfo } from 'firebase/auth'
 import { requestEmailLogin } from '@shokujii/base/apis/user'
 import ConfirmDialog from '@shokujii/base/components/ConfirmDialog.vue'
 import { useNotification } from '@shokujii/base/composable/notification'
 import { useValidators } from '@shokujii/base/composable/validators.js'
-import { getLastLoginProvider, setLastLoginProvider } from '@shokujii/base/utils/lastLoginProvider.js'
-import { signInByProviderService, type ProviderIdType } from '@shokujii/base/utils/providerService.js'
+import { getLastLoginProvider } from '@shokujii/base/utils/lastLoginProvider.js'
+import { type ProviderIdType } from '@shokujii/base/utils/providerService.js'
 import { getLinkRequestDialogParams, parseLoginQueryPids, runLoginPageMountAutoLinkage } from '@/utils/loginAutoLinkage'
 import { verificationRunIdForRequest } from '@/utils/verificationRunId'
 import GoogleIcon from '@shokujii/base/icons/google.vue'
 import FacebookIcon from '@shokujii/base/icons/facebook.vue'
 import XIcon from '@shokujii/base/icons/x'
 import AuthEntryLayout from '@/components/auth/AuthEntryLayout.vue'
-import { rejectNewUserOnLogin, signOutBestEffort } from '@/router/authEntryGuards'
-import { getPassCode, getRegister } from '@/router/utils'
+import { getPassCode } from '@/router/utils'
+import { startSnsAuthEntry } from '@/utils/snsAuthEntry'
+import { useNavigateAfterSnsAuth } from '@/utils/useNavigateAfterSnsAuth'
 
 const route = useRoute()
 const router = useRouter()
 const notification = useNotification()
 const { t: $t } = useI18n()
 const { requiredValidator, emailValidator } = useValidators()
+const navigateAfterSnsAuth = useNavigateAfterSnsAuth()
 
 const isLoading = ref<ProviderIdType | 'custom' | null>(null)
 const isValid = ref(false)
@@ -63,24 +64,13 @@ const handleLogin = async (providerId: ProviderIdType | 'custom', emailInput?: s
         },
       })
     } else {
-      const credential = await signInByProviderService(providerId)
-      // ここに来るのはポップアップ認証（デバッグ用）成功時のみ
-      const aui = getAdditionalUserInfo(credential)
-      if (aui?.isNewUser === true) {
-        try {
-          await rejectNewUserOnLogin(credential)
-        } catch (error) {
-          console.error(error)
-          await signOutBestEffort()
-          notification.show($t('login.login_fail', { sns_name: $t(`sns_name['${providerId}']`) }), 'error')
-          return
-        }
-        notification.show($t('login.not_registered'), 'warning')
-        await router.push(getRegister())
+      // ポップアップがブロックされないよう、ボタン押下からここまで await を挟まない（#1965）
+      const result = await startSnsAuthEntry('/login', route.query, providerId)
+      if (result.status === 'cancelled') {
+        notification.show($t('login.login_cancelled'), 'info')
         return
       }
-      setLastLoginProvider(providerId)
-      window.location.href = '/register/complete'
+      await navigateAfterSnsAuth(result.navigation)
     }
   } catch (error) {
     console.error(error)
