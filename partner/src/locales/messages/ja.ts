@@ -205,6 +205,7 @@ export default {
     event_name: '【イベント名】 {0}',
     event_url: '【イベントURL】 {0}',
     event_date: '【配送日時】 {0} 〜 {1}',
+    event_date_specified: '【配送日時】 {0} 〜 {1}（主催者が指定した受取時刻です）',
     order_limit: '【注文期限】 {0}',
     event_address: '【開催場所】 {0}',
     event_max_people: '【定員数】 {0} 人',

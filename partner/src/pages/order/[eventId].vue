@@ -28,6 +28,11 @@ import {
   convertToTimeString,
 } from '@shokujii/common/utils/datetime.js'
 import { computeMinimumParticipantsJudgmentDatetime } from '@shokujii/common/utils/minimumParticipants.js'
+import {
+  getEventPickupEndDatetime,
+  getEventPickupStartDatetime,
+  isEventPickupEndSpecified,
+} from '@shokujii/common/utils/eventPickup.js'
 
 const router = useRouter()
 const { t: $t } = useI18n()
@@ -188,11 +193,13 @@ const downloadNamesPrint = async () => {
             <p>
               {{
                 $t(
-                  'order_detail.event_date',
+                  isEventPickupEndSpecified(eventStore.event)
+                    ? 'order_detail.event_date_specified'
+                    : 'order_detail.event_date',
                   eventStore.event.event_start_datetime != null
                     ? [
-                        convertToDatetimeWeekdayShort(eventStore.event.event_start_datetime - 30 * 60 * 1000),
-                        convertToTimeString(eventStore.event.event_start_datetime),
+                        convertToDatetimeWeekdayShort(getEventPickupStartDatetime(eventStore.event)),
+                        convertToTimeString(getEventPickupEndDatetime(eventStore.event)),
                       ]
                     : [],
                 )
