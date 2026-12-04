@@ -5,6 +5,11 @@
 | 対応 | RC | GitHub id | 評価 | ステータス | PRスコープ | ラベル | 種別 | 工数 | 要約 |
 |:----:|:---|:---|:---|:---|:---|:---|:---|:---|:---|
 | [x] | RC-1 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 📏 規約 | 🔧 微修正 | S | 新規の受取時刻欄で `defineModel` と `defineProps` を併用していた<br>`base/src/components/eventcreate/EventPickupEndField.vue`<br>規約「props と model を同時に定義しない」に反する<br>`shop` も `defineModel('shop')` にし、`EventShopNotice.vue` から `v-model:shop` で渡す |
+| [x] | RC-2 | 6188897930 | 👌 修正不要 | — | — | 📝 その他 | — | — | Copilot のレビュー概要（目次）<br>リンク先の指摘は RC-4〜RC-6 で扱う |
+| [x] | RC-3 | 4799768558 | 👌 修正不要 | — | 📤 スコープ外 | 📑 仕様書 | 📋 仕様追加 | M | 店舗の営業判定（候補・選択解除・保存・申請）も指定した受取枠で行うべき<br>`common/src/utils/validateReservationRequest.ts:83`<br>営業判定は既定の受取枠（開始 30 分前〜開始）で行う仕様。営業判定の見直しは #1534 の範囲 |
+| [ ] | RC-4 | 4799768572 | 🚨 必須修正 | 未着手 | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | 予約申請後の受取時刻の変更・削除を Security Rules で拒否し、Rules テストを追加する<br>`common/src/schemas/Event.ts:143`（`firestore.rules` の events 更新条件）<br>セキュリティで影響範囲の確認が必要なため自動修正の対象外 |
+| [ ] | RC-5 | 4799781760 | 🚨 必須修正 | 未着手 | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | RC-4 と同じ指摘（Copilot）<br>`common/src/schemas/Event.ts:143`<br>下書き以外では受取時刻の変更・削除を Rules で拒否し、テストを追加する |
+| [x] | RC-6 | 4799781801 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 👤 UX | 🔧 微修正 | S | 申請中にも「お店が承認した受取時刻」と表示される<br>`base/src/locales/messages/ja.ts:590`<br>承認状態に依存しない「※予約申請後は受取時刻を変更できません。」に変更 |
 
 ---
 
@@ -60,3 +65,214 @@
 **想定工数**: S
 
 **判断理由**: プロジェクトのレビューチェックリスト（Vue リアクティビティ）に明記された規約違反。修正方針が一意で工数 S のため、手順 3b で自動修正した。
+
+---
+
+## 評価セッション（2026-12-04 21:33・review-comments-evaluate auto）
+
+- **評価日時**: 2026-12-04 21:33 JST
+- **評価者**: Claude Code（`/review-comments-evaluate` auto モード）
+- **ブランチ名**: `feat/1427-pickup-end`
+- **PR**: [#2539](https://github.com/nijuniinc/bokudeli-event-new/pull/2539)
+- **対象**: 2026-12-04T12:23:23Z 以降のコメント
+- **Outdated 除外件数**: 0
+- **レビュー非該当スキップ件数**: 4（Codex のサマリ・依頼コメント・Copilot のエラー返信・Codex のレビュー受付）
+- **重複除外**: RC-5 は RC-4 と同じ指摘（別レビュワーのため RC は分けて記録）
+- **手順 4a 自動修正**: RC-6（🚨 1件 / 🟡 0件）。RC-4・RC-5 はセキュリティの影響範囲確認が必要なため対象外
+
+### RC 一覧（サマリ）
+
+| 対応 | RC | GitHub id | 評価 | ステータス | PRスコープ | ラベル | 種別 | 工数 | 要約 |
+|:----:|:---|:---|:---|:---|:---|:---|:---|:---|:---|
+| [x] | RC-2 | 6188897930 | 👌 修正不要 | — | — | 📝 その他 | — | — | Copilot のレビュー概要（目次）<br>リンク先の指摘は RC-4〜RC-6 で扱う |
+| [x] | RC-3 | 4799768558 | 👌 修正不要 | — | 📤 スコープ外 | 📑 仕様書 | 📋 仕様追加 | M | 店舗の営業判定（候補・選択解除・保存・申請）も指定した受取枠で行うべき<br>`common/src/utils/validateReservationRequest.ts:83`<br>営業判定は既定の受取枠（開始 30 分前〜開始）で行う仕様。営業判定の見直しは #1534 の範囲 |
+| [ ] | RC-4 | 4799768572 | 🚨 必須修正 | 未着手 | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | 予約申請後の受取時刻の変更・削除を Security Rules で拒否し、Rules テストを追加する<br>`common/src/schemas/Event.ts:143`（`firestore.rules` の events 更新条件）<br>セキュリティで影響範囲の確認が必要なため自動修正の対象外 |
+| [ ] | RC-5 | 4799781760 | 🚨 必須修正 | 未着手 | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | RC-4 と同じ指摘（Copilot）<br>`common/src/schemas/Event.ts:143`<br>下書き以外では受取時刻の変更・削除を Rules で拒否し、テストを追加する |
+| [x] | RC-6 | 4799781801 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 👤 UX | 🔧 微修正 | S | 申請中にも「お店が承認した受取時刻」と表示される<br>`base/src/locales/messages/ja.ts:590`<br>承認状態に依存しない「※予約申請後は受取時刻を変更できません。」に変更 |
+
+---
+
+**識別子**: RC-2（GitHub id: 6188897930）
+
+**レビュワー**: Copilot（レビュー概要）
+
+**指摘箇所**: `PR 全体（レビュー本文）`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
+（レビュー本文のため diff なし）
+```
+
+**レビュワーのコメント（原文）**:
+
+### 🟡 Changes recommended
+
+Persistence rules still allow pickup times to be changed or deleted after reservation submission, and pending reservations are misleadingly described as shop-approved.
+
+- 下書き以外では受取時刻の変更・削除をルールで拒否する · New
+- 申請中に承認済みと誤認させる受取時刻の案内を修正する · New
+
+**コメント要約**: Copilot のレビュー概要（目次）<br>リンク先の指摘は RC-4〜RC-6 で扱う
+
+**評価**: 👌 修正不要
+
+**ステータス**: —
+
+**PRスコープ**: —
+
+**ラベル**: 📝 その他
+
+**変更種別**: —
+
+**想定工数**: —
+
+**判断理由**: 個別指摘の目次。リンク先は RC-4〜RC-6 で評価する。
+
+---
+
+**識別子**: RC-3（GitHub id: 4799768558）
+
+**レビュワー**: Codex（chatgpt-codex-connector[bot]）
+
+**指摘箇所**: `common/src/utils/validateReservationRequest.ts:83`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
+   validateEventStart(event.event_start_datetime, nowMillis, reasons)
+   validateShop(event.shop_id, event.event_start_datetime, partnerShops, location, reasons)
++  validatePickupEnd(event, partnerShops, reasons)
+```
+
+**レビュワーのコメント（原文）**:
+
+**店舗の営業判定にも指定した受取時刻を反映する**
+
+🚨 必須修正: イベント開始時刻が営業時間外でも、指定した受取枠なら営業中に受け取れるケースを処理できません。例えば営業時間11:00〜17:00、イベント18:00〜21:00、受取時刻16:00は新しい選択条件を満たしますが、直前の `validateShop` は引き続きイベント開始時刻で判定して `SHOP_NOT_OPEN` を返します。さらに `base/src/components/EventEdit.vue` の営業時間監視は店舗選択を解除し、`assertCurrentShopDeliverable` も開始時刻基準で保存を拒否します。指定時刻の検証だけを追加するのではなく、店舗候補・選択解除・保存・申請の営業判定も指定した受取枠と整合させてください。
+
+**コメント要約**: 店舗の営業判定（候補・選択解除・保存・申請）も指定した受取枠で行うべき<br>`common/src/utils/validateReservationRequest.ts:83`<br>営業判定は既定の受取枠（開始 30 分前〜開始）で行う仕様。営業判定の見直しは #1534 の範囲
+
+**評価**: 👌 修正不要
+
+**ステータス**: —
+
+**PRスコープ**: 📤 スコープ外
+
+**ラベル**: 📑 仕様書
+
+**変更種別**: 📋 仕様追加
+
+**想定工数**: M
+
+**判断理由**: #1427 の仕様では、店舗を選べるかどうかの営業判定は既定の受取枠（開始 30 分前〜開始）で行い、受取時刻の指定は選んだ店舗の営業枠の中で行う。営業判定の基準の見直しは #1534 の担当範囲で、本 PR では変えない。
+
+---
+
+**識別子**: RC-4（GitHub id: 4799768572）
+
+**レビュワー**: Codex（chatgpt-codex-connector[bot]）
+
+**指摘箇所**: `common/src/schemas/Event.ts:143`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
+   minimum_participants: optionalDeleteField(MinimumParticipantsDbInnerSchema),
++  /** 主催者が指定した受取時刻（受取枠の終わり）。未指定はイベント開始時刻を使う（#1427） */
++  event_pickup_end_datetime: optionalDeleteField(TimestampSchema),
+```
+
+**レビュワーのコメント（原文）**:
+
+**予約申請後の受取時刻変更をSecurity Rulesで禁止する**
+
+🚨 必須修正: 受取時刻を予約申請後に固定する制約が画面の `readonly` にしかなく、Firestore SDKからは申請中・承認済みでもこのフィールドを変更・削除できます。確認した `firestore.rules` の `/communities/{community}/events/{event}` では、マネージャーの更新条件に受取時刻の不変性チェックがありません。変更後の値は店舗の注文詳細や後続メールにそのまま使われる一方、`eventStatusChangeMail.ts` はステータス遷移がない更新では通知しないため、店舗に申請した受取時刻を通知なしで差し替えられます。チェックリストの新規フィールドの書き込み制約に従い、下書き以外では値が変わらないことをRulesで検証し、Rulesテストも追加してください。
+
+**コメント要約**: 予約申請後の受取時刻の変更・削除を Security Rules で拒否し、Rules テストを追加する<br>`common/src/schemas/Event.ts:143`（`firestore.rules` の events 更新条件）<br>セキュリティで影響範囲の確認が必要なため自動修正の対象外
+
+**評価**: 🚨 必須修正
+
+**ステータス**: 未着手
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 🔒 セキュリティ
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: M
+
+**判断理由**: 指摘は妥当（画面の readonly だけでは申請後の書き換えを防げない）。ただし Rules の変更は、主催者・サポーター・店舗の既存の更新経路（`updateEvent` の全フィールド書き戻しを含む）への影響確認が必要なため、自動修正の対象外として人の判断を待つ。既存の `event_deadline_datetime` も同様に Rules で固定されていない点も合わせて判断が必要。
+
+---
+
+**識別子**: RC-5（GitHub id: 4799781760）
+
+**レビュワー**: Copilot
+
+**指摘箇所**: `common/src/schemas/Event.ts:143`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
+   minimum_participants: optionalDeleteField(MinimumParticipantsDbInnerSchema),
++  /** 主催者が指定した受取時刻（受取枠の終わり）。未指定はイベント開始時刻を使う（#1427） */
++  event_pickup_end_datetime: optionalDeleteField(TimestampSchema),
+```
+
+**レビュワーのコメント（原文）**:
+
+[must] 予約申請後の変更禁止を保存側でも保証してください。現状の `firestore.rules:305-315` は主催者・店舗によるイベント更新にこのフィールドの制約を設けておらず、`updateEvent` も全フィールドを書き戻すため、画面を閲覧専用にするだけでは申請・承認後でも受取時刻を変更・削除できます。その場合、承認時と異なる時刻が以後のメールや partner 画面に表示されます。既存ステータスが下書き以外ならこの値の変更・削除を拒否する Rules と、その検証テストを追加してください。
+
+**コメント要約**: RC-4 と同じ指摘（Copilot）<br>`common/src/schemas/Event.ts:143`<br>下書き以外では受取時刻の変更・削除を Rules で拒否し、テストを追加する
+
+**評価**: 🚨 必須修正
+
+**ステータス**: 未着手
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 🔒 セキュリティ
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: M
+
+**判断理由**: RC-4 と同じ指摘。判断も RC-4 と同じ（セキュリティの影響範囲確認が必要なため自動修正の対象外）。
+
+---
+
+**識別子**: RC-6（GitHub id: 4799781801）
+
+**レビュワー**: Copilot
+
+**指摘箇所**: `base/src/locales/messages/ja.ts:590`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++    pick_up_time_hint_specified:
++      '※お店は {window} の間に商品をお届けします。この受取時刻はお店にも伝わります。開催日時やお店を変えると指定は取り消されます。',
++    pick_up_time_hint_fixed: '※お店が承認した受取時刻です。予約申請後は変更できません。',
+```
+
+**レビュワーのコメント（原文）**:
+
+[must] この文言は `EventPickupEndField.vue` で下書き以外の全状態に表示されるため、予約申請直後の `applying_reservation` でも「お店が承認した受取時刻」と案内されます。まだ店舗が承認・却下を判断している段階なので、承認済みと誤認させないよう、承認状態に依存しない文言にしてください。
+
+**コメント要約**: 申請中にも「お店が承認した受取時刻」と表示される<br>`base/src/locales/messages/ja.ts:590`<br>承認状態に依存しない「※予約申請後は受取時刻を変更できません。」に変更
+
+**評価**: 🚨 必須修正
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 👤 UX
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: 申請中（承認前）にも表示されるため、承認済みと読める文言は誤り。修正方針が一意で工数 S のため手順 4a で自動修正した。
