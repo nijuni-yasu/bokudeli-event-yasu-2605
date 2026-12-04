@@ -32,7 +32,7 @@
 | 項目 | 内容 |
 | :-- | :-- |
 | ワークフロー | [`.github/workflows/deploy_functions.yml`](../../.github/workflows/deploy_functions.yml)（1 ジョブ / timeout 30 分） |
-| 起動条件 | `functions/**` `common/**` `firebase.json` `.github/workflows/deploy_functions.yml` `.github/actions/deploy/**` への push、または workflow_dispatch |
+| 起動条件 | development / production への push では [`deploy_pipeline.yml`](../../.github/workflows/deploy_pipeline.yml) から workflow_call で呼ばれる（`functions/**` `common/**` `firebase.json` `.github/workflows/deploy_functions.yml` `.github/actions/deploy/**` 等の変更時）。手動・sandbox は workflow_dispatch |
 | デプロイ | `./.github/actions/deploy` に `args: '--only functions'` と `named_force_on_failure_policy: 'true'` |
 | 静的検証 | `npm run verify:functions-deploy` / `npm run test:verify-functions-deploy`（PR verify・[`/lint-and-format`](../../.agents/skills/lint-and-format/SKILL.md) で実行） |
 
@@ -43,6 +43,62 @@
 - `named_force_on_failure_policy` が `true`
 - `index.ts` の export が 1 件以上ある
 - `firebase.json` の functions が `codebase: default` / `source: functions/default` 単一
+
+## Functions と Hosting のデプロイ順序（#2202 / #2226）
+
+Hosting（user / partner / enterprise / support）は **Functions のデプロイ成功後**に公開する。新しい Callable を呼ぶ画面や、`firebase.json` の rewrite が参照する Function（例: `handleSitemapRequest`）より先に Hosting が出ると、`not-found` や Hosting の finalize 失敗（`Cloud Run service ... does not exist`）になるため。
+
+### 仕組み
+
+development / production への push は [`deploy_pipeline.yml`](../../.github/workflows/deploy_pipeline.yml) が受ける。個別の `deploy_functions.yml` / `deploy_user.yml` / `deploy_partner.yml` / `deploy_enterprise.yml` / `deploy_support.yml` は push では起動せず、pipeline から workflow_call で呼ばれる。
+
+| ジョブ | 内容 |
+| :-- | :-- |
+| `plan` | 変更ファイルから対象を判定する（[`detect-deploy-targets.sh`](../../.github/scripts/detect-deploy-targets.sh)） |
+| `functions` | 対象のときだけ `deploy_functions.yml` を呼ぶ |
+| `user` / `partner` / `enterprise` / `support` | `needs: functions`。functions が **success または skipped（対象外）** のときだけデプロイする |
+
+| 対象 | 判定に使うパス |
+| :-- | :-- |
+| functions | `functions/**` `common/**` `firebase.json` `.github/workflows/deploy_functions.yml` `.github/actions/deploy/**` `.github/scripts/firebase-deploy-functions.sh` `.agents/scripts/parse_failure_policy_functions.py` |
+| user / partner / enterprise / support | `<アプリ>/**` `base/**` `common/**` `firebase.json` `.github/workflows/deploy_<アプリ>.yml` |
+
+旧構成からの差分:
+
+- user / partner に `common/**` を追加した（common はアプリにバンドルされる。#2373 で追加した「common 変更時に Functions 成功後 user / partner を dispatch する」ステップは、`GITHUB_EVENT_BEFORE` と `ENVIRONMENT` が未定義で一度も発火していなかったため削除し、pipeline に置き換えた）
+- Hosting 4 本に `firebase.json` を追加した（rewrite 先 Function の追加・変更で Hosting 側も Functions の後にデプロイされる。以前は `firebase.json` だけの変更では user が起動しなかった）
+- `deploy_terms.yml` / `deploy_firestore.yml` / `deploy_storage.yml` は従来どおり単独で push 起動する（Functions を参照しない）
+
+### 挙動
+
+| 状況 | 挙動 |
+| :-- | :-- |
+| Functions の対象外（例: `user/**` だけ） | Hosting をすぐデプロイする（従来と同じ） |
+| Functions と Hosting の両方が対象 | Functions の成功を待ってから Hosting をデプロイする |
+| Functions だけが対象（例: `functions/**` だけ） | Functions だけデプロイする。Hosting は再デプロイしない（二重デプロイしない） |
+| Functions が失敗・キャンセル | **Hosting はデプロイしない**。pipeline は赤になる。Functions を直して次の push（または失敗ジョブの re-run）で Functions → Hosting の順に出し直す |
+| 同じブランチへ続けて push | pipeline は 1 本ずつ実行し、実行中の run は取り消さない。待機中の run は新しい run に置き換わる |
+
+**比較元は「直近に成功した pipeline run の SHA」**（初回だけ push 前の SHA）。失敗・置き換えでデプロイされなかった変更も、次の run の差分に含まれて出し直される。production のロールバック（force push）でも、ツリー同士の差分で対象を決める。
+
+Functions が直せないまま Hosting だけ急いで出す必要がある場合は、`deploy_user.yml` 等を **workflow_dispatch で単体実行**する（順序の保証は外れるため、新 Callable を呼ばない変更か確認してから行う）。
+
+### 手動実行
+
+| 目的 | 方法 |
+| :-- | :-- |
+| 全対象を順序どおりに出し直す | `deploy_pipeline.yml` を workflow_dispatch（environment を選ぶ。全対象を Functions → Hosting の順に実行）。デフォルトブランチに `deploy_pipeline.yml` があるリポジトリでだけ発火できる（sandbox リポで作業ブランチにしか無い場合は不可） |
+| 1 本だけ | `deploy_*.yml` を workflow_dispatch（sandbox の [`/github-actions-deploy`](../../.agents/skills/github-actions-deploy/SKILL.md) もこちら。順序は保証しない） |
+
+### 同時実行の制御
+
+| 対象 | concurrency group | 取り消し |
+| :-- | :-- | :-- |
+| pipeline | `deploy-pipeline-<ref>` | しない（待機） |
+| functions | `deploy-functions-<environment>` | する |
+| Hosting | `deploy-hosting-<アプリ>-<environment>` | する |
+
+workflow_call では `github.workflow` が呼び出し元の名前になるため、呼ばれる側の group は固定文字列にしている（`${{ github.workflow }}` のままだと user / partner などが同じ group になり、互いを取り消す）。
 
 ## デプロイ成功時の注意（スキップと「CI 緑」）
 
@@ -105,3 +161,4 @@ quota 429 対策として意図的に `--force` 常時再デプロイは廃止�
 | [#2260](https://github.com/nijuniinc/bokudeli-event-new/issues/2260) | 3 ジョブ並列 + 関数名の明示リスト + `--force` 常時付与を廃止し、1 ジョブ + `--only functions`（全体への `--force` なし）に統一 |
 | （本変更） | failure policy 初回はログの関数名を絞った `--force` を CI が実行。全体デプロイへは付けない |
 | （本 PR 追記） | 「Skipped (No changes detected)」と CI 緑時の注意を §デプロイ成功時の注意 に明文化 |
+| [#2202](https://github.com/nijuniinc/bokudeli-event-new/issues/2202) / [#2226](https://github.com/nijuniinc/bokudeli-event-new/issues/2226) | push 時は `deploy_pipeline.yml` から Functions → Hosting の順に呼ぶ構成に変更（§Functions と Hosting のデプロイ順序） |
