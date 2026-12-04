@@ -5,6 +5,8 @@ import { getEnterpriseById } from '@shokujii/base/stores/enterprise.js'
 export type EnterpriseDocumentData = {
   company_name: string
   company_logo_url: string
+  /** ロゴ表示 URL のキャッシュバスト用（保存値。ロゴ差し替えの保存で更新される） */
+  updated_at: number
   theme_color: string
   subdomain: string
   custom_domain?: string
@@ -35,6 +37,7 @@ export async function loadEnterpriseDocument(enterpriseId: string): Promise<Ente
   return {
     company_name: enterprise.company_name,
     company_logo_url: enterprise.company_logo_url,
+    updated_at: enterprise.updated_at,
     theme_color: enterprise.theme_color,
     subdomain: enterprise.subdomain,
     custom_domain: enterprise.custom_domain,

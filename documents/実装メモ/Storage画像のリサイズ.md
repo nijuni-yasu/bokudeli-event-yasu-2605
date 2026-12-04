@@ -1,6 +1,6 @@
 # Storage 画像のリサイズ
 
-Issue: #820（親）/ #448 / #449 / #450 / #2498 / #2499、既存画像の backfill: #2500
+Issue: #820（親）/ #448 / #449 / #450 / #2498 / #2499、既存画像の backfill: #2500、cacheControl: #2303 / #2526
 
 ## 1. 方式
 
@@ -20,7 +20,7 @@ Functions の Storage トリガーが、アップロードされた画像を**�
 | イベントメニュー画像 | `communities/{c}/events/{e}/menus/{m}/image` | 800 | `public, max-age=3600` |
 | コミュニティアイコン | `communities/{c}/community/icon` | 400 | `public, max-age=3600` |
 | コミュニティカバー | `communities/{c}/community/cover` | 1600 | `public, max-age=3600` |
-| コミュニティアルバム | `communities/{c}/album_items/{id}` | 1600 | `public, max-age=3600` |
+| コミュニティアルバム | `communities/{c}/album_items/{id}` | 1600 | `public, max-age=31536000` |
 | 店舗カバー | `partners/{p}/shops/{s}/cover` | 1600 | `public, max-age=3600` |
 | 店舗メニュー画像 | `partners/{p}/menus/{m}/image` | 800 | `public, max-age=3600` |
 | チャット添付 | `chat_rooms/{r}/{msg}/{att}` | 1600 | `private, max-age=86400` |
@@ -29,8 +29,22 @@ Functions の Storage トリガーが、アップロードされた画像を**�
 
 ### cacheControl
 
-- 公開画像は固定パスに上書きされるため、差し替えが閲覧者に遅れて見えないよう 1 時間に留める。URL にバージョンを付けて長くするキャッシュバスティングは #2303 で扱う
+値の正本は `common/src/constants/storageCacheControl.ts`（#2303）。指定しないと Firebase Storage は `private, max-age=0` で配信する。
+
+- リサイズ対象は、リサイズ後の保存時（またはマーカー付与時）に Functions が付ける。クライアントのアップロードでは付けないため、縮小前の画像は `private, max-age=0` のままで長期キャッシュに載らない
+- 公開画像は固定パスに上書きされるため、差し替えが閲覧者に遅れて見えないよう 1 時間に留める
+- コミュニティアルバムは `replaceAlbumImage` で同じパスに上書きされるが、表示 URL に保存値の `updated_at` を `&v=` で付けている（`convertStoragePathToURL` の第 2 引数）。`updated_at` は画像のアップロード完了後に更新するため、1 年にしている。アルバムを表示する箇所を増やすときは必ずバージョンを付ける
 - チャット添付はメンバー限定 read のため、共有キャッシュに載らないよう `private`。パスは追記のみで上書きされないため 1 日にしている
+- 固定パスの画像に画像バージョンを持たせて 1 年にする対応は #2526
+
+リサイズ対象外の画像は、アップロード時に付ける。
+
+| 種類 | パス | cacheControl | 付ける箇所 |
+|---|---|---|---|
+| ユーザーアイコン | `users/{u}/avatar` | `public, max-age=3600` | `base/src/stores/user.ts`（`uploadUserImage`）、`functions/default/src/user.ts`（プロバイダ画像の取り込み） |
+| ユーザーアイコンのサムネイル | `users/{u}/avatar_thumb_*` | `public, max-age=3600` | `functions/default/src/userImage.ts`（`generateUserImageThumbnail`） |
+| エンタープライズのロゴ | `enterprises/{e}/logo/company-logo.png` | `public, max-age=3600` | `enterprise/src/pages/admin/settings.vue`。表示 URL は enterprise の `updated_at` でキャッシュバストしている |
+| TinyMCE 画像 | `communities/{c}/events/{e}/tinymce/{uuid}` | `public, max-age=31536000` | `base/src/stores/event.ts`（`uploadEventDescImage`）。uuid 付きの追記のみのパス |
 
 ## 3. 処理（`resizeStorageImage`）
 

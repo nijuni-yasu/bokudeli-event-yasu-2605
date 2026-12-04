@@ -110,7 +110,7 @@ const albumImageUrls = computed(() => {
   if (cid == null) return []
   return (communityStore.albumItems ?? []).map((item) => ({
     id: item.id,
-    url: convertStoragePathToURL(getCommunityAlbumItemStoragePath(cid, item.id)),
+    url: convertStoragePathToURL(getCommunityAlbumItemStoragePath(cid, item.id), item.updated_at),
     caption: item.album_caption,
   }))
 })

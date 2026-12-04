@@ -348,7 +348,7 @@ const albumPreviewSlots = computed(() => {
       return { url: null as string | null }
     }
     return {
-      url: convertStoragePathToURL(getCommunityAlbumItemStoragePath(cid, item.id)),
+      url: convertStoragePathToURL(getCommunityAlbumItemStoragePath(cid, item.id), item.updated_at),
     }
   })
 })

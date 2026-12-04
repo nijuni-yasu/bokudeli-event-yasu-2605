@@ -5,6 +5,7 @@ import { createModuleLogger } from './utils/logger.js'
 import { getUserImageStoragePath } from '@shokujii/common/utils/storagePaths.js'
 import { isAllowedImageMimeType } from '@shokujii/common/constants/imageMimeTypes.js'
 import { resizeImage } from './utils/image.js'
+import { STORAGE_CACHE_CONTROL_PUBLIC_SHORT } from '@shokujii/common/constants/storageCacheControl.js'
 
 const logger = createModuleLogger('userImage')
 const storage = getStorage()
@@ -66,6 +67,8 @@ export const generateUserImageThumbnail = onObjectFinalized(
         await bucket.file(getUserImageStoragePath(userId, thumbnail.suffix)).save(thumbBuffer, {
           metadata: {
             contentType,
+            // 固定パスに上書きされるため短め（アップロード元の avatar と同じ。#2303）
+            cacheControl: STORAGE_CACHE_CONTROL_PUBLIC_SHORT,
           },
         })
       }),

@@ -26,6 +26,7 @@ import { send } from './utils/sendgrid.js'
 import { DEFAULT_FROM } from './utils/mail.js'
 import { createModuleLogger } from './utils/logger.js'
 import { deliverUserPassCodeForLogin } from './utils/verificationTestOutbox.js'
+import { STORAGE_CACHE_CONTROL_PUBLIC_SHORT } from '@shokujii/common/constants/storageCacheControl.js'
 
 const logger = createModuleLogger('user')
 const USER_PASS_CODE_TEMPLATE_ID = 'd-84540f5feaf8422484b65bdc2be739fe'
@@ -244,6 +245,8 @@ const uploadUserImage = async (uid: string, blob: Blob) => {
     contentType,
     metadata: {
       contentType,
+      // 固定パスに上書きされるため短め（クライアントの uploadUserImage と同じ。#2303）
+      cacheControl: STORAGE_CACHE_CONTROL_PUBLIC_SHORT,
     },
   })
   return `gs://${bucket.name}/${path}`

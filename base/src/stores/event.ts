@@ -55,6 +55,7 @@ export {
 import type { EventStoreOptions } from '@shokujii/base/stores/eventStoreOptions.js'
 import { resizeImage } from '@shokujii/base/utils/image.js'
 import { uploadImage, convertStoragePathToURL } from '@shokujii/base/utils/storage.js'
+import { STORAGE_CACHE_CONTROL_PUBLIC_LONG } from '@shokujii/common/constants/storageCacheControl.js'
 
 const EVENT_DESC_MAX_IMAGE_SIZE = 600
 
@@ -480,7 +481,8 @@ export const useEventStore = (target: string | BokudeliEvent, options: EventStor
       }
       const resized = await resizeImage(image, EVENT_DESC_MAX_IMAGE_SIZE)
       const storagePath = generateTinymceImageStoragePath(communityId, eventId)
-      await uploadImage(resized, storagePath)
+      // uuid 付きの追記のみのパスで、同じ URL の中身は変わらないため 1 年キャッシュする
+      await uploadImage(resized, storagePath, { cacheControl: STORAGE_CACHE_CONTROL_PUBLIC_LONG })
       return convertStoragePathToURL(storagePath)
     }
 

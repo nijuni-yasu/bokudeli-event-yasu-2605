@@ -23,6 +23,7 @@ import { User } from '@shokujii/common/schemas/User.js'
 import { getUserImageStoragePath } from '@shokujii/common/utils/storagePaths.js'
 import { db, storage } from '@shokujii/base/firebase.js'
 import { useUserImageCacheStore } from '@shokujii/base/stores/userImageCache.js'
+import { STORAGE_CACHE_CONTROL_PUBLIC_SHORT } from '@shokujii/common/constants/storageCacheControl.js'
 import { reportClientError } from '@shokujii/base/utils/reportClientError.js'
 
 /** Storage metadata.updated の比較。nullish のときは getMetadata 成功（存在確認）を優先する。 */
@@ -143,7 +144,11 @@ export const useUserStore = (userId: string, options?: UseUserStoreOptions) => {
       const filepath = getUserImageStoragePath(userId)
       const imageRef = storageRef(storage, filepath)
       const contentType = file.type != null && file.type !== '' ? file.type : 'image/*'
-      const snapshot = await uploadBytes(imageRef, file, { contentType })
+      // 固定パスに上書きされるため短め（サムネイルも generateUserImageThumbnail が同じ値で保存する。#2303）
+      const snapshot = await uploadBytes(imageRef, file, {
+        contentType,
+        cacheControl: STORAGE_CACHE_CONTROL_PUBLIC_SHORT,
+      })
       const metadata = await getMetadata(snapshot.ref)
       const uploadUpdated = metadata.updated
       const user_image_url = `gs://${metadata.bucket}/${metadata.fullPath}`

@@ -4,6 +4,7 @@ import type { EnterpriseSubsidySettingsEntryType } from '@shokujii/common/schema
 import { getEnterpriseLogoStoragePath } from '@shokujii/common/utils/storagePaths.js'
 import { formatYearMonth } from '@shokujii/common/utils/datetime.js'
 import { resolveEnterpriseSubsidySettingsForMonth } from '@shokujii/common/utils/paymentEnterpriseSubsidyAmount.js'
+import { STORAGE_CACHE_CONTROL_PUBLIC_SHORT } from '@shokujii/common/constants/storageCacheControl.js'
 import { uploadImage, convertStoragePathToURL } from '@shokujii/base/utils/storage.js'
 import { useNotification } from '@shokujii/base/composable/notification'
 import { updateEnterpriseSettings } from '@/apis/enterprise'
@@ -12,6 +13,7 @@ import AdminReadonlyItem from '@/components/admin/AdminReadonlyItem.vue'
 import AdminReadonlySection from '@/components/admin/AdminReadonlySection.vue'
 import { getEnterpriseIdFromToken, loadEnterpriseDocument } from '@/composable/useEnterpriseAdmin'
 import { useEnterpriseStore } from '@/stores/enterprise'
+import { withEnterpriseLogoCacheBust } from '@/utils/enterpriseLogoUrl'
 
 const { t } = useI18n()
 const notification = useNotification()
@@ -61,7 +63,8 @@ const loadSettings = async () => {
     }
     companyName.value = doc.company_name
     companyLogoUrl.value = doc.company_logo_url
-    logoPreviewUrl.value = doc.company_logo_url
+    // ヘッダーのロゴ（useEnterpriseBranding）と同じく、差し替え前のロゴをキャッシュから出さない
+    logoPreviewUrl.value = withEnterpriseLogoCacheBust(doc.company_logo_url, doc.updated_at)
     themeColor.value = doc.theme_color
     subdomain.value = doc.subdomain
     customDomain.value = doc.custom_domain
@@ -121,7 +124,8 @@ const saveSettings = async () => {
     let logoUrl = companyLogoUrl.value
     if (logoFile.value != null) {
       const path = getEnterpriseLogoStoragePath(enterpriseId.value)
-      await uploadImage(logoFile.value, path)
+      // 固定パスに上書きされるため短め（表示側は enterprise の updated_at でキャッシュバストしている）
+      await uploadImage(logoFile.value, path, { cacheControl: STORAGE_CACHE_CONTROL_PUBLIC_SHORT })
       logoUrl = convertStoragePathToURL(path)
     }
 
