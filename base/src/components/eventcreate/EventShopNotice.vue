@@ -4,8 +4,9 @@ import { useI18n } from 'vue-i18n'
 import { type BokudeliEvent } from '@shokujii/base/stores/event.js'
 import ConfirmDialog from '@shokujii/base/components/ConfirmDialog.vue'
 import EventPickupEndField from '@shokujii/base/components/eventcreate/EventPickupEndField.vue'
+import EventOrganizerDeadlineField from '@shokujii/base/components/eventcreate/EventOrganizerDeadlineField.vue'
 import { useValidators } from '@shokujii/base/composable/validators.js'
-import { mdiStorefrontOutline, mdiEmailOutline, mdiCalendar, mdiTimerSand, mdiAccountCheckOutline } from '@mdi/js'
+import { mdiStorefrontOutline, mdiEmailOutline, mdiCalendar, mdiAccountCheckOutline } from '@mdi/js'
 import { convertToDuration, convertToDatetimeWeekdayShort } from '@shokujii/common/utils/datetime.js'
 import { computeMinimumParticipantsJudgmentDatetime } from '@shokujii/common/utils/minimumParticipants.js'
 import { type BokudeliPartnerShop } from '@shokujii/base/stores/partner.js'
@@ -25,7 +26,6 @@ const { requiredValidator, phoneValidator, emailValidator } = useValidators()
 const eventDateTime = computed(() =>
   convertToDuration(event.value.event_start_datetime, event.value.event_end_datetime),
 )
-const eventDeadlineDateTime = computed(() => `${convertToDatetimeWeekdayShort(event.value.event_deadline_datetime)}`)
 
 const minimumParticipants = computed(() => event.value.minimum_participants ?? null)
 
@@ -143,14 +143,7 @@ defineExpose({
         </v-row>
         <v-row class="justify-center">
           <v-col cols="12">
-            <v-text-field
-              :model-value="eventDeadlineDateTime"
-              :label="$t('event_detail.deadline_date')"
-              :prepend-inner-icon="mdiTimerSand"
-              :readonly="true"
-              variant="solo-filled"
-              :hint="$t('shop_notice.deadline_date_hint')"
-            />
+            <event-organizer-deadline-field v-model="event" v-model:shop="shop" />
           </v-col>
         </v-row>
         <v-row v-if="minimumParticipants != null" class="justify-center">

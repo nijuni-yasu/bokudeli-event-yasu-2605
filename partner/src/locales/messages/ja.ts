@@ -198,6 +198,7 @@ export default {
     title: '注文一覧',
     order_count: '{0} 個',
     event_max_people: '{0} 人',
+    organizer_specified: '主催者指定',
     table_header: ['イベント名', '開始日時', '注文期限', '開催場所', '定員数', '注文個数', '注文金額', 'ステータス'],
   },
   order_detail: {
@@ -207,6 +208,7 @@ export default {
     event_date: '【配送日時】 {0} 〜 {1}',
     event_date_specified: '【配送日時】 {0} 〜 {1}（主催者が指定した受取時刻です）',
     order_limit: '【注文期限】 {0}',
+    order_limit_organizer_specified: '【注文期限】 {0}（主催者指定。お店の設定による注文期限: {1}）',
     event_address: '【開催場所】 {0}',
     event_max_people: '【定員数】 {0} 人',
     minimum_participants_count: '【最小催行人数】 {0} 人',

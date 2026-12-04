@@ -386,6 +386,10 @@ export default {
     shop_cleared_incompatible_datetime:
       '受取時間帯（開始時刻の30分前〜開始時刻）が選択中の店舗の営業時間外になったため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     shop_cleared_postal_changed: '郵便番号を変更したため、店舗選択を解除しました。店舗選択画面で選び直してください。',
+    organizer_deadline_cleared:
+      '開催日時またはお店を変更したため、指定していた注文期限を取り消しました。「店舗への連絡事項」で注文期限を指定し直してください。',
+    pickup_end_and_deadline_cleared:
+      '開催日時またはお店を変更したため、指定していた受取時刻と注文期限を取り消しました。「店舗への連絡事項」で指定し直してください。',
     pickup_end_cleared:
       '開催日時またはお店を変更したため、指定していた受取時刻を取り消しました。「店舗への連絡事項」で受取時刻を指定し直してください。',
     shop_list_loading: '店舗一覧を読み込み中です。しばらくしてから再度お試しください。',
@@ -593,6 +597,13 @@ export default {
     event_date_hint: '※開催日時の変更は「開催概要」画面で設定してください。',
     deadline_date: '注文期限',
     deadline_date_hint: '※注文期限まで、イベント参加者は個別に「注文」と「キャンセル」を行うことができます。',
+    deadline_time: '時刻',
+    deadline_option_shop: 'お店の注文期限どおり（{datetime}）',
+    deadline_hint_draft:
+      '※注文期限まで、参加者は「注文」と「キャンセル」ができます。早めたい場合は日付を選んでください（予約申請の{days}日後より後、15分刻み）。',
+    deadline_hint_specified:
+      '※お店の注文期限（{shopDeadline}）より早めています。この期限はお店にも伝わります。開催日時やお店を変えると指定は取り消されます。',
+    deadline_organizer_specified: '{datetime}（主催者指定）',
     minimum_participants_judgment_date: '最小催行人数の判断日',
     minimum_participants_judgment_date_hint:
       '※注文期限の {days} 日前の時点で、参加者が {below} 人以下の場合、イベントを自動で中止します。',
@@ -848,6 +859,8 @@ export default {
     shop_not_open:
       '選択中の店舗の営業時間外です。受取時間帯（開始時刻の30分前〜開始時刻）が営業時間にかかるよう、開催開始日時を設定してください。',
     shop_not_in_delivery_area: '選択中の店舗は開催地への配達対象外です。別の店舗を選び直してください。',
+    organizer_deadline_out_of_range:
+      '指定した注文期限は選べる範囲外です。お店の注文期限より前で、予約申請の2日後より後の時刻を指定し直してください。',
     pickup_end_out_of_range:
       '指定した受取時刻は、お店の営業時間・イベント終了時刻・注文期限に合わなくなりました。受取時刻を指定し直してください。',
     no_orderable_menu_selected: '注文可能なメニューが選択されていません。1件以上のメニューを選んでください。',
