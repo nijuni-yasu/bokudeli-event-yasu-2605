@@ -1,5 +1,5 @@
 import type { Bucket } from '@google-cloud/storage'
-import { onObjectDeleted, onObjectFinalized } from 'firebase-functions/v2/storage'
+import { onObjectDeleted, onObjectFinalized, type StorageEvent } from 'firebase-functions/v2/storage'
 import { getStorage } from 'firebase-admin/storage'
 import { getOriginalImageStoragePath } from '@shokujii/common/utils/storagePaths.js'
 import { createModuleLogger } from './utils/logger.js'
@@ -17,6 +17,7 @@ import {
   planImageProcessing,
   shouldReplaceWithOptimized,
 } from './utils/storageImageResizePlan.js'
+import { isTransientStorageError } from './utils/storageTransientError.js'
 
 const logger = createModuleLogger('storageImageResize')
 
@@ -63,16 +64,37 @@ const deleteStaleOriginalImage = async (
 }
 
 /**
+ * 一時エラー（通信の切断・429・5xx 等）は投げ直し、関数の再試行（`retry: true`）でやり直させる（#2518）。
+ * それ以外の例外は再実行しても直らず、再試行が長く続くだけなので、error ログを残して正常終了する。
+ * このときマーカーは付かないため、backfill の残件確認で拾える。
+ */
+const retryOnlyTransientErrors =
+  (handler: (event: StorageEvent) => Promise<void>) =>
+  async (event: StorageEvent): Promise<void> => {
+    try {
+      await handler(event)
+    } catch (error) {
+      const logContext = { path: event.data.name, generation: event.data.generation, error }
+      if (isTransientStorageError(error)) {
+        logger.warn('Transient error; retrying', logContext)
+        throw error
+      }
+      logger.error('Failed to process image; not retrying', logContext)
+    }
+  }
+
+/**
  * 対象パスの画像を同じパスに上書きリサイズし、元画像を `_originals/` に退避する。
  * 対象・上限・cacheControl は utils/imageResizeTargets.ts。仕様: documents/実装メモ/Storage画像のリサイズ.md
  *
  * 1 つの処理（リサイズ）をパスごとの設定値で動かすため、1 関数にまとめている（README の Storage トリガー方針参照）。
  * 上書き保存で再発火するが、customMetadata の処理済みマーカーで即 return する。
+ * 一時エラーで失敗したら再試行する。世代を固定して読み書きし、各段階が前提条件で冪等なので、やり直しても古い内容で上書きしない。
  */
 export const resizeStorageImage = onObjectFinalized(
   // 1 枚最大 10MB（チャット添付）をデコードするため、メモリに対して同時実行数を絞る
-  { region: 'asia-northeast1', memory: '2GiB', cpu: 1, concurrency: 4, timeoutSeconds: 120 },
-  async (event) => {
+  { region: 'asia-northeast1', memory: '2GiB', cpu: 1, concurrency: 4, timeoutSeconds: 120, retry: true },
+  retryOnlyTransientErrors(async (event) => {
     const object = event.data
     const target = findImageResizeTarget(object.name)
     if (target == null || object.metadata?.[IMAGE_PROCESSED_METADATA_KEY] === IMAGE_PROCESSED_VERSION) {
@@ -215,7 +237,7 @@ export const resizeStorageImage = onObjectFinalized(
       beforeBytes: object.size,
       afterBytes: optimized.length,
     })
-  },
+  }),
 )
 
 /**
