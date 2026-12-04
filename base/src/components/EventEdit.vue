@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, shallowRef, reactive, computed, watch, onMounted, onUnmounted, toRaw } from 'vue'
+import { ref, shallowRef, reactive, computed, watch, nextTick, onMounted, onUnmounted, toRaw } from 'vue'
 import { DateTime } from 'luxon'
-import { isInShopTime } from '@shokujii/common/utils/datetime.js'
+import { isPickupWindowInShopTime } from '@shokujii/common/utils/eventPickup.js'
 import {
   validateReservationRequest,
   type ReservationRequestReasonCode,
@@ -52,8 +52,9 @@ import {
   MinimumParticipantsSaveError,
 } from '@shokujii/common/utils/minimumParticipants.js'
 import {
-  getDeliverablePartnerShopsSorted,
+  getPartnerShopsWithAvailability,
   isPartnerShopIdDeliverableAt,
+  type PartnerShopAvailability,
 } from '@shokujii/common/utils/partnerShopDeliverable.js'
 import { isAddressBaseValidForPostalcode } from '@shokujii/base/utils/isAddressBaseValidForPostalcode'
 import { useValidators } from '@shokujii/base/composable/validators'
@@ -254,28 +255,27 @@ const coverImage = ref<File | null>(null)
 
 const partnerShopListStore = useShopListStore([])
 
-type BokudeliPartnerShopWithExtras = BokudeliPartnerShop & {
-  distance: number
-  min_orders_on_spot: number
-}
-const shops = computed<BokudeliPartnerShopWithExtras[] | undefined>(() => {
+/** 承認済み・営業中の全店舗（注文できない店舗も理由付きで含む。注文できる店舗が先） */
+const shops = computed<(BokudeliPartnerShop & PartnerShopAvailability)[] | undefined>(() => {
   const selectedLocation = location.value
   if (selectedLocation == null) {
     return undefined
   }
-  const list = getDeliverablePartnerShopsSorted(
+  return getPartnerShopsWithAvailability(
     { longitude: selectedLocation.longitude, latitude: selectedLocation.latitude },
     event.value?.event_start_datetime,
     partnerShopListStore.shops ?? [],
   )
-  return list as BokudeliPartnerShopWithExtras[]
 })
 
+/** 選択中の店舗（注文できる店舗のみ。注文できない店舗は選択済みでも null） */
 const selectedShop = computed((): BokudeliPartnerShop | null => {
   if (event.value == null) {
     return null
   }
-  return shops.value?.find((shop) => shop.shop_id === event.value?.shop_id) ?? null
+  return (
+    shops.value?.find((shop) => shop.shop_id === event.value?.shop_id && shop.unavailable_reasons.length === 0) ?? null
+  )
 })
 
 /** マスタ一覧から event.shop_id に一致する店（一覧未取得時は null） */
@@ -346,6 +346,59 @@ watch(
   },
   { immediate: true },
 )
+
+/**
+ * 店舗選択（ステップ 2）→ メニュー（ステップ 3）で離れたときのスクロール位置。
+ * ステップ 3 → 2 で戻ったときに、選択中の店舗カードへスクロールする。カードが見つからなければ位置を復元する（#1534）。
+ */
+const shopStepScrollY = ref<number | null>(null)
+const eventEditPageRef = ref<HTMLElement | null>(null)
+
+/** 画面切り替えの完了を待つ上限。Vuetify の切り替えは 0.3 秒 */
+const STEPPER_TRANSITION_TIMEOUT_MS = 1000
+
+/**
+ * ステッパーの画面切り替えが終わるまで待つ。
+ * Vuetify は切り替え中だけコンテナに高さを直接指定し、終わると外す。
+ * 高さが固定されている間にスクロールすると、短いままの領域の末尾で止まってしまう。
+ */
+const waitForStepperTransitionEnd = async (): Promise<void> => {
+  await nextTick()
+  const startedAt = performance.now()
+  await new Promise<void>((resolve) => {
+    const check = () => {
+      const container = eventEditPageRef.value?.querySelector<HTMLElement>('.v-window__container')
+      const isTransitioning = container != null && container.style.height !== ''
+      if (!isTransitioning || performance.now() - startedAt > STEPPER_TRANSITION_TIMEOUT_MS) {
+        resolve()
+      } else {
+        requestAnimationFrame(check)
+      }
+    }
+    requestAnimationFrame(check)
+  })
+}
+
+watch(stepper, async (newStep, oldStep) => {
+  if (oldStep === 2 && newStep === 3) {
+    shopStepScrollY.value = window.scrollY
+    return
+  }
+  if (oldStep !== 3 || newStep !== 2) {
+    return
+  }
+  await waitForStepperTransitionEnd()
+  if (stepper.value !== 2) {
+    return
+  }
+  const shopId = event.value?.shop_id ?? ''
+  const card = shopId !== '' ? document.querySelector<HTMLElement>(`[data-shop-id="${CSS.escape(shopId)}"]`) : null
+  if (card != null) {
+    card.scrollIntoView({ block: 'center' })
+  } else if (shopStepScrollY.value != null) {
+    window.scrollTo({ top: shopStepScrollY.value })
+  }
+})
 
 // partner_id に基づいて PartnerMenu を取得（null = 未取得）
 const partnerMenus = computed<BokudeliPartnerMenu[] | null>(() => {
@@ -499,7 +552,7 @@ watch(
     if (shop == null) {
       return
     }
-    if (isInShopTime(start, shop)) {
+    if (isPickupWindowInShopTime(start, shop)) {
       return
     }
     clearShopSelectionForDraft('incompatible_datetime')
@@ -1208,7 +1261,7 @@ const stepperItems = computed(() => [
 </script>
 
 <template>
-  <div v-if="event" class="event-edit-page">
+  <div v-if="event" ref="eventEditPageRef" class="event-edit-page">
     <v-stepper v-model="stepper" :items="stepperItems" hide-actions>
       <template #[`item.1`]>
         <v-form ref="step1FormRef" v-model="isValid1">

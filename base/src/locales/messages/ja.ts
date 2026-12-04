@@ -384,7 +384,7 @@ export default {
     step_nav_aria_label: 'ステップナビゲーション',
     organizer_memo_default: '{address} に到着しましたらお電話ください。お迎えにあがります。よろしくお願いいたします。',
     shop_cleared_incompatible_datetime:
-      '開始日時が選択中の店舗の営業時間外のため、店舗選択を解除しました。店舗選択画面で選び直してください。',
+      '受取時間帯（開始時刻の30分前〜開始時刻）が選択中の店舗の営業時間外になったため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     shop_cleared_postal_changed: '郵便番号を変更したため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     shop_list_loading: '店舗一覧を読み込み中です。しばらくしてから再度お試しください。',
     shop_not_deliverable_before_save:
@@ -440,12 +440,28 @@ export default {
     date_hint: '※予約申請後「開催日時」は変更はできませんのでご注意ください。',
   },
   event_shop: {
-    event_postalcode_desc: ' で注文できるお店',
+    event_postalcode_desc: ' 周辺のお店',
     shop_range_min_orders: '注文の目安',
     shop_range_min_orders_unit: '個以上',
     button_selected: '選択中',
     button_check_menu: 'メニューをみる',
     shop_not_found: 'お店が見つかりませんでした',
+    shop_genre: 'ジャンル',
+    shop_hours_on_event_day: '開催日の営業時間',
+    shop_closed_day: '定休日',
+    distance: '配達距離',
+    distance_value: '{distance}km',
+    invoice: 'インボイス対応',
+    invoice_yes: 'あり',
+    invoice_no: 'なし',
+    unavailable_title: 'このイベントでは注文できません',
+    unavailable_reason: {
+      SHOP_NOT_IN_DELIVERY_AREA: '配達エリア外',
+      SHOP_CLOSED_DAY: '開催日が定休日',
+      SHOP_OUTSIDE_HOURS: '受取時間帯が営業時間外',
+    },
+    orderable_start_times: '注文できる開始時刻：{times}',
+    unavailable_pickup_window_hint: '受取時間帯（開始時刻の30分前〜開始時刻）が営業時間に重なれば注文できます',
   },
   menu_status: {
     limit_per_event: '限定 {0} 食',
@@ -821,7 +837,8 @@ export default {
     shop_not_found: '選択中の店舗が見つかりません。店舗を選び直してください。',
     shop_not_approved: '未承認のため予約申請できません',
     shop_closed: '閉店のため予約申請できません',
-    shop_not_open: '選択中の店舗の営業時間外です。営業時間内の開催開始日時を設定してください。',
+    shop_not_open:
+      '選択中の店舗の営業時間外です。受取時間帯（開始時刻の30分前〜開始時刻）が営業時間にかかるよう、開催開始日時を設定してください。',
     shop_not_in_delivery_area: '選択中の店舗は開催地への配達対象外です。別の店舗を選び直してください。',
     no_orderable_menu_selected: '注文可能なメニューが選択されていません。1件以上のメニューを選んでください。',
     applicant_user_name_missing: 'ユーザー名が未設定です。プロフィールを更新してください。',
