@@ -132,6 +132,8 @@ const accountFieldRef = ref()
 const isCheckingAccount = ref(false)
 const isValidSameAccount = ref<true | string>(true)
 const checkAccountExists = async (value: string) => {
+  // 編集時は URL を変更できないため、重複チェックの問い合わせも状態の更新もしない
+  if (!isNew.value) return
   isCheckingAccount.value = true
   try {
     isValidSameAccount.value =
@@ -143,6 +145,14 @@ const checkAccountExists = async (value: string) => {
     isCheckingAccount.value = false
   }
 }
+/**
+ * コミュニティURL欄のルール
+ * 編集時は readonly で変更できないため、形式・重複チェックで保存を止めない。
+ * エンタープライズの CSV 取り込みで作ったハイフン入りの URL など、画面ルール外の既存値があるため（#2530）
+ */
+const accountRules = computed(() =>
+  isNew.value ? [requiredValidator, isValidSameAccount.value, accountValidator] : [],
+)
 const isOpenNewCommunityDialog = ref(false)
 
 let autoOpenTimer: number | null = null
@@ -262,11 +272,11 @@ onUnmounted(() => {
               prefix="shokujii.jp/c/"
               outlined
               dense
-              :hint="$t('validator.account')"
+              :hint="isNew ? $t('validator.account') : undefined"
               :readonly="!isNew"
               :label="$t(isNew ? 'community_edit.account' : 'community_edit.account_readonly')"
               :loading="isCheckingAccount"
-              :rules="[requiredValidator, isValidSameAccount, accountValidator]"
+              :rules="accountRules"
               @update:modelValue="checkAccountExists"
             />
           </v-col>
