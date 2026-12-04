@@ -446,3 +446,43 @@ describe('validateReservationRequest - ソート順・重複排除', () => {
     expect(occurrences).toBe(1)
   })
 })
+
+describe('validateReservationRequest - 受取時刻（#1427）', () => {
+  /** 開催 6/4 12:00〜13:00、既定のお店は 06:00〜23:00 営業 */
+  const at = (hour: number, minute = 0) =>
+    DateTime.fromObject({ year: 2026, month: 6, day: 4, hour, minute }, { zone: 'Asia/Tokyo' }).toMillis()
+
+  it('未指定なら受取時刻のチェックをしない', () => {
+    const result = validateReservationRequest(buildInput())
+    expect(result).toEqual({ ok: true })
+  })
+
+  it('選べる範囲の指定なら ok', () => {
+    const result = validateReservationRequest(buildInput({ event: makeEvent({ event_pickup_end_datetime: at(11) }) }))
+    expect(result).toEqual({ ok: true })
+  })
+
+  it('お店が営業時間を変えて範囲外になった指定は PICKUP_END_OUT_OF_RANGE', () => {
+    const shop = makeShop('shop1', tokyoStation.latitude, tokyoStation.longitude)
+    // 営業開始を 11:30 に遅らせる → 11:00 の受取時刻は範囲外
+    shop.shop_time = shop.shop_time.map((t) => ({ ...t, time_start: 11.5 * 60 * 60 * 1000 }))
+    const result = validateReservationRequest(
+      buildInput({ event: makeEvent({ event_pickup_end_datetime: at(11) }), partnerShops: [shop] }),
+    )
+    expect(result).toEqual({ ok: false, reasonCodes: ['PICKUP_END_OUT_OF_RANGE'] })
+  })
+
+  it('イベント終了より後の指定は PICKUP_END_OUT_OF_RANGE', () => {
+    const result = validateReservationRequest(
+      buildInput({ event: makeEvent({ event_pickup_end_datetime: at(13, 15) }) }),
+    )
+    expect(result).toEqual({ ok: false, reasonCodes: ['PICKUP_END_OUT_OF_RANGE'] })
+  })
+
+  it('受取枠の始まりが注文期限以前になる指定は PICKUP_END_OUT_OF_RANGE', () => {
+    const result = validateReservationRequest(
+      buildInput({ event: makeEvent({ event_deadline_datetime: at(10, 30), event_pickup_end_datetime: at(11) }) }),
+    )
+    expect(result).toEqual({ ok: false, reasonCodes: ['PICKUP_END_OUT_OF_RANGE'] })
+  })
+})
