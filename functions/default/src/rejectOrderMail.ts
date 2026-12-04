@@ -1,13 +1,14 @@
 import { DEFAULT_FROM, SUPPORT_MAIL, getOrganizerReplyTo } from './utils/mail.js'
 import { createModuleLogger } from './utils/logger.js'
 import { formatPickupDeliveryDateForMail } from './utils/pickupMail.js'
+import { formatEventDeadlineForShopMail } from './utils/deadlineMail.js'
 import * as sgMail from './utils/sendgrid.js'
 import { getEventUrl, getPartnerOrderUrl } from './utils/urls.js'
 import { createOrdersForOrderDeadline, type OrderData } from './utils/order.js'
 import { ShokujiiEvent, getApplyingReservationEvents } from './stores/event.js'
 import { getConfigGlobal } from './stores/config.js'
 import { getEventPartnerShop } from './stores/partner.js'
-import { convertToDateWeekdayShort, convertToDatetimeWeekdayShort } from '@shokujii/common/utils/datetime.js'
+import { convertToDateWeekdayShort } from '@shokujii/common/utils/datetime.js'
 import { HttpsError } from 'firebase-functions/https'
 
 const logger = createModuleLogger('rejectOrderMail')
@@ -39,7 +40,7 @@ async function createTemplateDataForOrderDeadline(event: ShokujiiEvent): Promise
   const event_start_datetime = event.event_start_datetime
   const date = convertToDateWeekdayShort(event_start_datetime)
   const delivery_date = formatPickupDeliveryDateForMail(event)
-  const event_deadline_datetime = convertToDatetimeWeekdayShort(event.event_deadline_datetime)
+  const event_deadline_datetime = formatEventDeadlineForShopMail(event)
 
   return {
     event_name: event.event_name,

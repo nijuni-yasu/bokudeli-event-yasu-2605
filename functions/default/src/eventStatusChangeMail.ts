@@ -11,13 +11,14 @@ import {
 import * as sgMail from './utils/sendgrid.js'
 import { getEventUrlForEvent, getPartnerOrderUrl } from './utils/urls.js'
 import { isEnterpriseEvent } from './utils/enterpriseMail.js'
-import { convertToDateWeekdayShort, convertToDatetimeWeekdayShort } from '@shokujii/common/utils/datetime.js'
+import { convertToDateWeekdayShort } from '@shokujii/common/utils/datetime.js'
 import type { PartnerShop } from '@shokujii/common/schemas/PartnerShop.js'
 import { getPartner } from './stores/partner.js'
 import { getUser } from './stores/user.js'
 import { convertReferenceToEvent, ShokujiiEvent } from './stores/event.js'
 import { createModuleLogger } from './utils/logger.js'
 import { formatPickupDeliveryDateForMail } from './utils/pickupMail.js'
+import { formatEventDeadlineForShopMail } from './utils/deadlineMail.js'
 import { filterPartnerSuppliedOrders } from '@shokujii/common/utils/eventItemType.js'
 import { formatOrderMenuDisplayName } from '@shokujii/common/utils/menuOption.js'
 
@@ -63,7 +64,7 @@ export async function createTemplateDataForOrderDeadline(event: ShokujiiEvent) {
   const eventStartDateTime = event.event_start_datetime
   const date = convertToDateWeekdayShort(eventStartDateTime)
   const deliveryDate = formatPickupDeliveryDateForMail(event)
-  const eventDeadlineDateTime = convertToDatetimeWeekdayShort(event.event_deadline_datetime)
+  const eventDeadlineDateTime = formatEventDeadlineForShopMail(event)
   const event_url = await getEventUrlForEvent(event)
   if (event_url == null && isEnterpriseEvent(event)) {
     logger.error('Enterprise host unresolved for event status change mail', {

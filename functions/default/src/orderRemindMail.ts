@@ -1,6 +1,7 @@
 import { DEFAULT_FROM, SUPPORT_MAIL, getCommunityEmailsForEvent, getOrganizerReplyTo } from './utils/mail.js'
 import { createModuleLogger } from './utils/logger.js'
 import { formatPickupDeliveryDateForMail } from './utils/pickupMail.js'
+import { formatEventDeadlineForShopMail } from './utils/deadlineMail.js'
 import * as sgMail from './utils/sendgrid.js'
 import { getEventUrl, getPartnerOrderUrl, getManageEventMemberUrl } from './utils/urls.js'
 import { createOrdersForOrderDeadline, type OrderData } from './utils/order.js'
@@ -78,7 +79,7 @@ async function createTemplateDataForApplyingOrder(
   const event_start_datetime = event.event_start_datetime
   const date = convertToDateWeekdayShort(event_start_datetime)
   const delivery_date = formatPickupDeliveryDateForMail(event)
-  const event_deadline_datetime = convertToDatetimeWeekdayShort(event.event_deadline_datetime)
+  const event_deadline_datetime = formatEventDeadlineForShopMail(event)
 
   return {
     event_name: event.event_name,

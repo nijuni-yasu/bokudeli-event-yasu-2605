@@ -19,6 +19,7 @@ import {
 import { getEventPartnerShop } from './stores/partner.js'
 import { createModuleLogger } from './utils/logger.js'
 import { formatPickupDeliveryDateForMail } from './utils/pickupMail.js'
+import { formatEventDeadlineForShopMail } from './utils/deadlineMail.js'
 import { getEventCoverStoragePath } from '@shokujii/common/utils/storagePaths.js'
 
 const logger = createModuleLogger('orderDeadlineMail')
@@ -94,7 +95,7 @@ async function createTemplateDataForOrderDeadline(event: ShokujiiEvent): Promise
   const event_start_datetime = event.event_start_datetime
   const date = convertToDateWeekdayShort(event_start_datetime)
   const delivery_date = formatPickupDeliveryDateForMail(event)
-  const event_deadline_datetime = convertToDatetimeWeekdayShort(event.event_deadline_datetime)
+  const event_deadline_datetime = formatEventDeadlineForShopMail(event)
   const event_url = await getEventUrlForEvent(event)
   if (event_url == null && isEnterpriseEvent(event)) {
     logger.error('Enterprise host unresolved for order deadline mail', {
@@ -133,7 +134,7 @@ async function createTemplateDataForOrganizersOrderDeadline(event: ShokujiiEvent
   const [order_count, , orders] = await createOrdersForOrderDeadline(event)
   const event_start_datetime = event.event_start_datetime
   const date = convertToDateWeekdayShort(event_start_datetime)
-  const event_deadline_datetime = convertToDatetimeWeekdayShort(event.event_deadline_datetime)
+  const event_deadline_datetime = formatEventDeadlineForShopMail(event)
   const delivery_date = formatPickupDeliveryDateForMail(event)
   const event_url = await getEventUrlForEvent(event)
   if (event_url == null && isEnterpriseEvent(event)) {

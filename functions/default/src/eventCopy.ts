@@ -67,7 +67,9 @@ export const copyEventCore = async (
     srcEvent.event_payment,
     srcEvent.community_bill_settings,
   )
-  const newDeadlineDatetime = startTime + srcEvent.event_deadline_datetime - srcEvent.event_start_datetime
+  // 主催者が指定した注文期限は引き継がない（開催日時が変わるため）。お店の設定から出した期限の間隔で置く（#1797）
+  const srcShopDeadline = srcEvent.event_shop_deadline_datetime ?? srcEvent.event_deadline_datetime
+  const newDeadlineDatetime = startTime + srcShopDeadline - srcEvent.event_start_datetime
   const newEvent = new ShokujiiEvent(null, {
     // スプレッド構文を使うとコピーすべきでないフィールドが混ざってしまうので、
     // 必要なフィールドを明示的に指定する
@@ -111,6 +113,7 @@ export const copyEventCore = async (
     event_start_datetime: startTime,
     event_end_datetime: startTime + srcEvent.event_end_datetime - srcEvent.event_start_datetime,
     event_deadline_datetime: newDeadlineDatetime,
+    event_shop_deadline_datetime: newDeadlineDatetime,
     minimum_participants: buildMinimumParticipantsForEventCopy(srcEvent.minimum_participants, newDeadlineDatetime),
     members: [],
     created_at: now,
