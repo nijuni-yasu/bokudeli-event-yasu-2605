@@ -186,7 +186,7 @@ export const getFlyerPdf = async (eventId: string, size: string = 'A4') => {
 ```
 
 - **slackbot**: Slack App の OAuth redirect URL / slash command Request URL に登録済み。URL パス・sandbox ごとの App 分離・トラブルシュートは [22_Slack連携セットアップ.md](./22_Slack連携セットアップ.md) を参照。
-- **linebot `broadcast_event_message_request`**: 外部から HTTP で叩かれる想定の URL。
+- **linebot `broadcast_event_message_request`**: 外部から HTTP で叩かれる想定の URL だった。呼び出し元の検証が無く、本番の直近 30 日に呼び出しも無かったため、[#2433](https://github.com/nijuniinc/bokudeli-event-new/issues/2433) で削除した。LINE の一斉配信はスケジュール `line_event_information` だけで行う。
 
 これらは `https://<region>-<project>.cloudfunctions.net/<関数名>` 形式で関数名に紐づくため、関数名維持で URL は保たれる。Gen2 では Cloud Run URL（`https://<関数名>-xxxxx-an.a.run.app`）も併用される。移行後に各エンドポイントの疎通を確認すること。
 
@@ -327,7 +327,7 @@ Terraform 管理済みプロジェクトで `for_each` 統合後に初回 apply 
 | `SLACK_CLIENT_ID` | 同 App → **OAuth & Permissions** → **Client ID** | `slackbot` |
 | `SLACK_CLIENT_SECRET` | 同 App → **OAuth & Permissions** → **Client Secret** | `slackbot` |
 | `SLACK_STATE_SECRET` | OAuth state 用の任意の長いランダム文字列（旧 `.env` の値を流用可） | `slackbot` |
-| `LINE_CHANNEL_ACCESS_TOKEN` | [LINE Developers Console](https://developers.line.biz/) → 対象チャネル → **Messaging API** → **Channel access token** | `broadcast_event_message_request`, `line_event_information` |
+| `LINE_CHANNEL_ACCESS_TOKEN` | [LINE Developers Console](https://developers.line.biz/) → 対象チャネル → **Messaging API** → **Channel access token** | `line_event_information`（`broadcast_event_message_request` は #2433 で削除） |
 
 `slackEventNotification` / `slackOrderNotification`（旧 `eventNotification` / `orderNotification`）は Secret を直接使わない（Firestore + `EVENT_HOST` のみ）。
 
@@ -623,7 +623,7 @@ Firestore データ構造の変更は伴わないため、データマイグレ�
 
 ### 7.4 Phase 2c（LINE bot → default）
 
-- [x] `broadcast_event_message_request`（`onRequest` + secrets）を default へ
+- [x] `broadcast_event_message_request`（`onRequest` + secrets）を default へ（その後 [#2433](https://github.com/nijuniinc/bokudeli-event-new/issues/2433) で削除）
 - [x] `line_event_information`（`onSchedule` + secrets）を default へ
 - [x] `@line/bot-sdk` を default に追加（date-fns は不使用、luxon の `convertToDuration` で代替）
 
@@ -648,7 +648,7 @@ Firestore データ構造の変更は伴わないため、データマイグレ�
 ### 8.2 既存システムへの影響
 
 - Cloud Run / GCF は新リビジョン失敗時に旧リビジョンが稼働継続するが、**関数名の codebase 間移動時のみ削除→再作成**が起き、短時間の不通があり得る（5.9）。
-- **外部 HTTP URL を持つ関数**（`flyer`, `slackbot`, `broadcast_event_message_request` 等）は export 名を変えると URL が壊れるため**不変**を厳守する。
+- **外部 HTTP URL を持つ関数**（`flyer`, `slackbot` 等）は export 名を変えると URL が壊れるため**不変**を厳守する（`broadcast_event_message_request` は #2433 で削除済み）。
 - **onSchedule / onDocumentWritten の Slack 通知**（`slackEventNotification`, `slackOrderNotification`）は外部 URL を持たないためリネーム可。デプロイ後は §5.12 の Gen2 旧名削除が必須。
 
 ### 8.3 セキュリティ考慮事項
@@ -672,7 +672,7 @@ Firestore データ構造の変更は伴わないため、データマイグレ�
 | slackbot OAuth / コマンド | Slack で `/shokujii add ...`、OAuth redirect 疎通 |
 | 注文通知 | テストイベントで member_orders を ordered に |
 | イベント通知（Slack/LINE） | `slackEventNotification` を Scheduler 手動実行 or 時刻到来で確認（§5.12） |
-| LINE ブロードキャスト | `broadcast_event_message_request` を HTTP 呼び出し |
+| LINE ブロードキャスト | `line_event_information` を Cloud Scheduler から手動実行（HTTP 版 `broadcast_event_message_request` は #2433 で削除） |
 | backup | `backupFirestore`（Cloud Scheduler 手動実行）で `gs://<PROJECT_ID>-firestore-backups` に出力（5.11・BKP-01） |
 | codebase | `firebase functions:list` が default のみ |
 
