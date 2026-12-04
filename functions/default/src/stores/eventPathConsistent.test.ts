@@ -1,13 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const queryGetMock = vi.fn()
+const startAfterMock = vi.fn()
+const limitMock = vi.fn()
 
 function buildQueryChain() {
   const chain = {
     where() {
       return chain
     },
-    limit() {
+    limit(n: number) {
+      limitMock(n)
+      return chain
+    },
+    startAfter(doc: unknown) {
+      startAfterMock(doc)
       return chain
     },
     withConverter() {
@@ -30,7 +37,7 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
   }),
 }))
 
-import { getPathConsistentEventsById } from './event.js'
+import { PATH_CONSISTENT_EVENT_PAGE_SIZE, getPathConsistentEventsById } from './event.js'
 
 /** communities/{parentCommunityId}/events/{docId} にある、保存値 community_id を持つ文書のスナップショット */
 const eventDoc = (params: { root?: string; parentCommunityId: string; docId: string; communityId: string }) => ({
@@ -45,6 +52,8 @@ const eventDoc = (params: { root?: string; parentCommunityId: string; docId: str
 
 beforeEach(() => {
   queryGetMock.mockReset()
+  startAfterMock.mockReset()
+  limitMock.mockReset()
 })
 
 describe('getPathConsistentEventsById（#2440 RC-1）', () => {
@@ -65,6 +74,23 @@ describe('getPathConsistentEventsById（#2440 RC-1）', () => {
     const events = await getPathConsistentEventsById('event-1')
 
     expect(events).toEqual([{ id: 'event-1', community_id: 'victim' }])
+  })
+
+  it('不一致の文書で 1 ページが埋まっても、次のページの本物を返す（RC-3）', async () => {
+    const decoys = Array.from({ length: PATH_CONSISTENT_EVENT_PAGE_SIZE }, (_, i) =>
+      eventDoc({ parentCommunityId: 'attacker', docId: `decoy-${i}`, communityId: 'attacker' }),
+    )
+    const lastDecoy = decoys[decoys.length - 1]
+    queryGetMock.mockResolvedValueOnce({ docs: decoys }).mockResolvedValueOnce({
+      docs: [eventDoc({ parentCommunityId: 'victim', docId: 'event-1', communityId: 'victim' })],
+    })
+
+    const events = await getPathConsistentEventsById('event-1')
+
+    expect(events).toEqual([{ id: 'event-1', community_id: 'victim' }])
+    expect(queryGetMock).toHaveBeenCalledTimes(2)
+    expect(startAfterMock).toHaveBeenCalledExactlyOnceWith(lastDecoy)
+    expect(limitMock).toHaveBeenCalledWith(PATH_CONSISTENT_EVENT_PAGE_SIZE)
   })
 
   it('一致する文書が無ければ空配列', async () => {
