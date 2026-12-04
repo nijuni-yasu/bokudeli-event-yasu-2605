@@ -12,7 +12,11 @@ const router = useRouter()
 const route = useRoute()
 
 const eventId = route.params.eventId as string
-const step = (route.query.step as string | undefined) ?? '4'
+/** 概要タブの設定一覧から別のステップへのリンクで来たときも追従する（#2529） */
+const step = computed(() => {
+  const q = route.query.step
+  return typeof q === 'string' ? q : '4'
+})
 
 const eventStore = useAppEventStore(eventId)
 </script>

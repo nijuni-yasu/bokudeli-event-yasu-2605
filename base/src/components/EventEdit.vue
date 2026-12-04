@@ -335,6 +335,17 @@ const isReserveDataMissing = computed(() => {
 const stepQuery = Number.parseInt(props.step)
 const stepper = ref(Number.isNaN(stepQuery) ? 1 : stepQuery)
 
+/** 表示中に親からステップを指定し直されたら（概要の設定一覧のリンク等・#2529）そのステップを開く */
+watch(
+  () => props.step,
+  (next) => {
+    const n = Number.parseInt(next ?? '')
+    if (!Number.isNaN(n)) {
+      stepper.value = n
+    }
+  },
+)
+
 watch(
   stepper,
   (newVal) => {
