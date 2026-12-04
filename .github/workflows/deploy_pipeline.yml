@@ -1,0 +1,198 @@
+name: Deploy pipeline
+
+# development / production への push で、Functions のデプロイが成功してから
+# Hosting（user / partner / enterprise / support）をデプロイする（#2202 / #2226）。
+# - Functions が対象外の push では、Hosting はすぐにデプロイする
+# - Functions が失敗・キャンセルされたら Hosting はデプロイしない（run は赤になる）
+# - 個別の deploy_*.yml は workflow_call で呼ぶ。workflow_dispatch（sandbox 運用）はそのまま残す
+# 詳細: documents/実装メモ/functionsのCIデプロイ.md「Functions と Hosting のデプロイ順序」
+
+on:
+  push:
+    branches:
+      - production
+      - development
+    # detect-deploy-targets.sh の判定対象の和集合。どれにも当たらない push では起動しない
+    paths:
+      - 'functions/**'
+      - 'common/**'
+      - 'base/**'
+      - 'user/**'
+      - 'partner/**'
+      - 'enterprise/**'
+      - 'support/**'
+      - 'firebase.json'
+      - '.github/workflows/deploy_pipeline.yml'
+      - '.github/workflows/deploy_functions.yml'
+      - '.github/workflows/deploy_user.yml'
+      - '.github/workflows/deploy_partner.yml'
+      - '.github/workflows/deploy_enterprise.yml'
+      - '.github/workflows/deploy_support.yml'
+      - '.github/actions/deploy/**'
+      - '.github/scripts/detect-deploy-targets.sh'
+      - '.github/scripts/firebase-deploy-functions.sh'
+      - '.agents/scripts/parse_failure_policy_functions.py'
+  # 手動実行は全対象を Functions → Hosting の順でデプロイする
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        type: choice
+        options:
+          - development
+          - production
+
+permissions:
+  contents: read
+  # 直近に成功した run の SHA を取得するため
+  actions: read
+
+# 同じブランチの pipeline は 1 本ずつ実行する。後続 push は待機し、実行中の run は取り消さない
+# （取り消すと、その push だけに含まれていた変更のデプロイが漏れるため）。
+# 待機中の run は新しい push の run に置き換わるが、変更の判定は「直近に成功した run」
+# からの差分で行うので、置き換えられた push の変更も次の run に含まれる。
+concurrency:
+  group: deploy-pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.environment.outputs.environment }}
+      functions: ${{ steps.targets.outputs.functions }}
+      user: ${{ steps.targets.outputs.user }}
+      partner: ${{ steps.targets.outputs.partner }}
+      enterprise: ${{ steps.targets.outputs.enterprise }}
+      support: ${{ steps.targets.outputs.support }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          # 過去コミットとの差分を取るため履歴を取得する（ファイル本体は不要）
+          fetch-depth: 0
+          filter: 'blob:none'
+      - name: Resolve environment
+        id: environment
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            environment="$INPUT_ENVIRONMENT"
+          else
+            environment="$GITHUB_REF_NAME"
+          fi
+          case "$environment" in
+            development | production) ;;
+            *)
+              echo "::error::environment を決められません: ${environment}"
+              exit 1
+              ;;
+          esac
+          echo "environment=${environment}" >> "$GITHUB_OUTPUT"
+      - name: Resolve base commit
+        id: base
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_BEFORE: ${{ github.event.before }}
+        run: |
+          # 直近に成功した push の run の SHA を比較元にする。失敗・取り消し・置き換えで
+          # デプロイされなかった変更も、次の run で拾い直すため。
+          last_success="$(gh run list \
+            --repo "$GITHUB_REPOSITORY" \
+            --workflow deploy_pipeline.yml \
+            --branch "$GITHUB_REF_NAME" \
+            --event push \
+            --status success \
+            --limit 1 \
+            --json headSha \
+            --jq '.[0].headSha // ""')"
+          if [ -n "$last_success" ]; then
+            echo "直近に成功した run の SHA を比較元にします: ${last_success}"
+            echo "sha=${last_success}" >> "$GITHUB_OUTPUT"
+          else
+            # 初回（成功した run がまだ無い）は push 前の SHA を比較元にする
+            echo "成功した run が無いため push 前の SHA を比較元にします: ${EVENT_BEFORE}"
+            echo "sha=${EVENT_BEFORE}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Detect targets
+        id: targets
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            # 手動実行は全対象
+            BASE_SHA=""
+          fi
+          export BASE_SHA
+          result="$(./.github/scripts/detect-deploy-targets.sh)"
+          echo "$result"
+          echo "$result" >> "$GITHUB_OUTPUT"
+          {
+            echo "### デプロイ対象"
+            echo
+            echo "| 対象 | デプロイ |"
+            echo "| :-- | :-- |"
+            echo "$result" | sed 's/^\(.*\)=\(.*\)$/| \1 | \2 |/'
+            echo
+            echo "比較元: \`${BASE_SHA:-（なし・全対象）}\` → \`${HEAD_SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  functions:
+    needs: plan
+    if: needs.plan.outputs.functions == 'true'
+    uses: ./.github/workflows/deploy_functions.yml
+    with:
+      environment: ${{ needs.plan.outputs.environment }}
+    secrets: inherit
+
+  # Hosting は Functions が成功した、または対象外（skipped）のときだけデプロイする。
+  # !cancelled() が無いと、functions が skipped のとき needs の連鎖で Hosting まで skipped になる。
+  user:
+    needs: [plan, functions]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.user == 'true' &&
+      (needs.functions.result == 'success' || needs.functions.result == 'skipped')
+    uses: ./.github/workflows/deploy_user.yml
+    with:
+      environment: ${{ needs.plan.outputs.environment }}
+    secrets: inherit
+
+  partner:
+    needs: [plan, functions]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.partner == 'true' &&
+      (needs.functions.result == 'success' || needs.functions.result == 'skipped')
+    uses: ./.github/workflows/deploy_partner.yml
+    with:
+      environment: ${{ needs.plan.outputs.environment }}
+    secrets: inherit
+
+  enterprise:
+    needs: [plan, functions]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.enterprise == 'true' &&
+      (needs.functions.result == 'success' || needs.functions.result == 'skipped')
+    uses: ./.github/workflows/deploy_enterprise.yml
+    with:
+      environment: ${{ needs.plan.outputs.environment }}
+    secrets: inherit
+
+  support:
+    needs: [plan, functions]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.support == 'true' &&
+      (needs.functions.result == 'success' || needs.functions.result == 'skipped')
+    uses: ./.github/workflows/deploy_support.yml
+    with:
+      environment: ${{ needs.plan.outputs.environment }}
+    secrets: inherit
