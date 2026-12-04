@@ -5,8 +5,9 @@
 #   BASE_SHA  比較元（空・存在しないコミットのときは全対象を true にする）
 #   HEAD_SHA  比較先（必須）
 #
-# 対象ごとの paths は旧 deploy_*.yml の on.push.paths を引き継ぎ、次を足している（#2226）。
-# - Hosting 4 本に common/**（common はアプリにバンドルされるため）
+# 対象ごとの paths は旧 deploy_*.yml の on.push.paths を引き継ぎ、次を足している（#2202 / #2226）。
+# - Hosting 4 本に common/** と firebase.json（common はアプリにバンドルされ、
+#   firebase.json は Hosting の rewrite 先 Function を含むため）
 set -euo pipefail
 
 : "${HEAD_SHA:?HEAD_SHA is required}"
@@ -20,7 +21,7 @@ pattern_for() {
       echo '^(functions/|common/|\.github/actions/deploy/)|^(firebase\.json|\.github/workflows/deploy_functions\.yml|\.github/scripts/firebase-deploy-functions\.sh|\.agents/scripts/parse_failure_policy_functions\.py)$'
       ;;
     user | partner | enterprise | support)
-      echo "^($1/|base/|common/)|^\\.github/workflows/deploy_$1\\.yml\$"
+      echo "^($1/|base/|common/)|^(firebase\\.json|\\.github/workflows/deploy_$1\\.yml)\$"
       ;;
     *)
       echo "unknown target: $1" >&2
