@@ -56,6 +56,7 @@
   - enterprise コミュニティのマネージャーは、トークンの `enterprise_id` と tenant が一致し、`EnterpriseMember` が有効なときだけ取得できる（Rules の `isSameEnterprise` と同じ境界）
   - `Authorization` が無い・ID トークンを検証できないときは **401**
   - 判定は `functions/default/src/utils/eventPdfAccess.ts` の `canAccessEventPdf`（チラシ `flyer` と共通。チラシは店舗を許可しない）
+  - 対象イベントは `communities/{community_id}/events/{eventId}` のパスにあり、保存値の `community_id` と親パスが一致する文書だけにする（`getPathConsistentEventsById`）。`event_id`・`community_id`・`partner_id` は管理者が書ける値なので、別コミュニティを名乗る文書で店舗判定を通り、他コミュニティの注文を読むことを防ぐ（PR #2522 RC-1）
 - **CORS**: legacy は `defineList('CORS')`、default の他 HTTP では `process.env.CORS` を JSON パースしている例がある。**どちらに揃えるか**はデプロイ環境と合わせて決定。
 - **リソース**: 画像処理と Adobe API があるため **timeout 延長**・**メモリ増**（legacy は `1GiB`）を検討。
 
