@@ -416,6 +416,10 @@ describe('updateProfileFromProviders', () => {
 
     expect(fetchGoogleProfileImageMock).toHaveBeenCalledWith(GOOGLE_PHOTO_URL)
     expect(fileSaveMock).toHaveBeenCalledOnce()
+    expect(fileSaveMock).toHaveBeenCalledWith(expect.any(Buffer), {
+      contentType: 'image/png',
+      metadata: { contentType: 'image/png', cacheControl: 'public, max-age=3600' },
+    })
     expect(saveUserMock).toHaveBeenCalledOnce()
     expect(result).toMatchObject({
       user: { user_image_url: 'gs://test-project.appspot.com/users/uid-google/avatar' },

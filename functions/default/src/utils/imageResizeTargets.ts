@@ -6,10 +6,11 @@
  * bokudeli-event-batch の backfill task にも同じパターンを複製しているため、変更時は両方を更新する。
  */
 
-/** 公開画像。固定パスに上書きされるため、差し替えが遅れないよう 1 時間に留める */
-const PUBLIC_CACHE_CONTROL = 'public, max-age=3600'
-/** メンバー限定 read の画像。共有キャッシュに載せないため private。パスは追記のみで上書きされない */
-const PRIVATE_CACHE_CONTROL = 'private, max-age=86400'
+import {
+  STORAGE_CACHE_CONTROL_PRIVATE,
+  STORAGE_CACHE_CONTROL_PUBLIC_LONG,
+  STORAGE_CACHE_CONTROL_PUBLIC_SHORT,
+} from '@shokujii/common/constants/storageCacheControl.js'
 
 /**
  * 処理済みを示す customMetadata のキーと値。
@@ -39,6 +40,10 @@ export type ImageResizeTarget = {
   kind: ImageResizeTargetKind
   /** 長辺の上限（px） */
   maxSize: number
+  /**
+   * リサイズ後の保存時（またはマーカー付与時）に付ける。
+   * クライアントのアップロードでは付けないため、縮小前の画像は既定の `private, max-age=0` のままで長期キャッシュに載らない
+   */
   cacheControl: string
 }
 
@@ -49,49 +54,50 @@ const IMAGE_RESIZE_TARGETS: readonly (ImageResizeTarget & { pattern: RegExp })[]
     kind: 'eventCover',
     pattern: new RegExp(`^communities/${SEGMENT}/events/${SEGMENT}/cover$`),
     maxSize: 1600,
-    cacheControl: PUBLIC_CACHE_CONTROL,
+    cacheControl: STORAGE_CACHE_CONTROL_PUBLIC_SHORT,
   },
   {
     kind: 'eventMenuImage',
     pattern: new RegExp(`^communities/${SEGMENT}/events/${SEGMENT}/menus/${SEGMENT}/image$`),
     maxSize: 800,
-    cacheControl: PUBLIC_CACHE_CONTROL,
+    cacheControl: STORAGE_CACHE_CONTROL_PUBLIC_SHORT,
   },
   {
     kind: 'communityIcon',
     pattern: new RegExp(`^communities/${SEGMENT}/community/icon$`),
     maxSize: 400,
-    cacheControl: PUBLIC_CACHE_CONTROL,
+    cacheControl: STORAGE_CACHE_CONTROL_PUBLIC_SHORT,
   },
   {
     kind: 'communityCover',
     pattern: new RegExp(`^communities/${SEGMENT}/community/cover$`),
     maxSize: 1600,
-    cacheControl: PUBLIC_CACHE_CONTROL,
+    cacheControl: STORAGE_CACHE_CONTROL_PUBLIC_SHORT,
   },
   {
     kind: 'communityAlbumItem',
     pattern: new RegExp(`^communities/${SEGMENT}/album_items/${SEGMENT}$`),
     maxSize: 1600,
-    cacheControl: PUBLIC_CACHE_CONTROL,
+    // replaceAlbumImage で同じパスに上書きされるが、表示 URL に保存値の updated_at を付けているため 1 年にできる
+    cacheControl: STORAGE_CACHE_CONTROL_PUBLIC_LONG,
   },
   {
     kind: 'shopCover',
     pattern: new RegExp(`^partners/${SEGMENT}/shops/${SEGMENT}/cover$`),
     maxSize: 1600,
-    cacheControl: PUBLIC_CACHE_CONTROL,
+    cacheControl: STORAGE_CACHE_CONTROL_PUBLIC_SHORT,
   },
   {
     kind: 'menuImage',
     pattern: new RegExp(`^partners/${SEGMENT}/menus/${SEGMENT}/image$`),
     maxSize: 800,
-    cacheControl: PUBLIC_CACHE_CONTROL,
+    cacheControl: STORAGE_CACHE_CONTROL_PUBLIC_SHORT,
   },
   {
     kind: 'chatAttachment',
     pattern: new RegExp(`^chat_rooms/${SEGMENT}/${SEGMENT}/${SEGMENT}$`),
     maxSize: 1600,
-    cacheControl: PRIVATE_CACHE_CONTROL,
+    cacheControl: STORAGE_CACHE_CONTROL_PRIVATE,
   },
 ]
 
