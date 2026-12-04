@@ -3,7 +3,7 @@ import { reactive, computed } from 'vue'
 import { functions } from '@shokujii/base/firebase'
 import { httpsCallable } from 'firebase/functions'
 import { useCurrentUserStore } from '@shokujii/base/stores/currentUser.js'
-import { getUserPath, getUrlFromPath } from '@/router/utils'
+import type { CommunityContactRequest } from '@shokujii/common/apis/communityContact.js'
 import { mdiEmail } from '@mdi/js'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -35,19 +35,14 @@ const replyTo = computed(() => currentUserPersonalInformation.value?.user_email 
 const onFormSubmit = async () => {
   state.isSending = true
   try {
-    if (currentUser.value != null && currentUserPersonalInformation.value != null) {
-      const communityContact = httpsCallable(functions, 'communityContact')
-      const user_profile_url = getUrlFromPath(getUserPath(currentUser.value.id))
+    if (currentUser.value != null && props.communityId != null) {
+      // 送信者の名前・メールアドレス・プロフィール URL はサーバーがログインユーザーから解決する（#2441）
+      const communityContact = httpsCallable<CommunityContactRequest>(functions, 'communityContact')
       try {
         await communityContact({
           community_id: props.communityId,
-          community_name: props.communityName,
           mail_title: state.mailTitle,
           mail_message: state.mailMessage,
-          user_id: currentUser.value.id,
-          user_name: currentUser.value.user_name,
-          user_email: currentUserPersonalInformation.value.user_email,
-          user_profile_url,
         })
         window.alert('送信完了しました')
         return
