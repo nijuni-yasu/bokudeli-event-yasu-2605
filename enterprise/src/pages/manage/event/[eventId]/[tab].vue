@@ -21,7 +21,9 @@ import EventMember from '@/components/manage/event/member.vue'
 import { useCopyEventFeedback } from '@shokujii/base/composable/useCopyEventFeedback.js'
 import { injectionKeyEventEditHostActive } from '@shokujii/base/components/eventcreate/symbols.js'
 import {
+  getEventEditDetailsPath,
   getEventEditPathByRawStatus,
+  getEventEditShopNoticePath,
   getEventPath,
   getManageCommunityFormsPath,
   getManageCommunityInvoicePath,
@@ -187,7 +189,11 @@ const openEventPublicPage = () => {
             </v-row>
             <v-row v-if="eventStore.event != null" class="justify-center">
               <v-col md="8" cols="12">
-                <EventSettingsSummary :event="eventStore.event" />
+                <EventSettingsSummary
+                  :event="eventStore.event"
+                  :details-path="getEventEditDetailsPath(eventId)"
+                  :shop-notice-path="getEventEditShopNoticePath(eventId)"
+                />
               </v-col>
             </v-row>
           </v-container>

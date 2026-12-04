@@ -11,14 +11,18 @@ import {
   isEventPickupEndSpecified,
 } from '@shokujii/common/utils/eventPickup.js'
 import { isOrganizerDeadlineApplied } from '@shokujii/common/utils/eventShopDeadline.js'
-import { getEventEditDetailsPath, getEventEditShopNoticePath } from '@/router/utils'
 
 /**
  * 主催者がイベントに設定した内容の一覧（閲覧専用・#2529）。
  * 管理画面の概要タブに置き、まとまりごとに設定画面の該当ステップへのリンクを付ける。
+ * リンク先は各アプリのルーターで作って渡す（base から app の router に依存しないため）。
  */
 const props = defineProps<{
   event: BokudeliEvent
+  /** 設定画面「イベント詳細」ステップへのパス */
+  detailsPath: string
+  /** 設定画面「店舗への連絡事項」ステップへのパス */
+  shopNoticePath: string
 }>()
 
 const { t: $t } = useI18n()
@@ -104,12 +108,12 @@ const sections = computed<SummarySection[]>(() => {
   return [
     {
       title: $t('event_settings_summary.section_details'),
-      to: getEventEditDetailsPath(e.event_id),
+      to: props.detailsPath,
       rows: detailRows,
     },
     {
       title: $t('event_settings_summary.section_shop_notice'),
-      to: getEventEditShopNoticePath(e.event_id),
+      to: props.shopNoticePath,
       rows: [
         { label: $t('event_settings_summary.pickup_end'), value: pickupText.value },
         { label: $t('event_settings_summary.deadline'), value: deadlineText.value },
