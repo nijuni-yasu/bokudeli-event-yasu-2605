@@ -386,6 +386,8 @@ export default {
     shop_cleared_incompatible_datetime:
       '受取時間帯（開始時刻の30分前〜開始時刻）が選択中の店舗の営業時間外になったため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     shop_cleared_postal_changed: '郵便番号を変更したため、店舗選択を解除しました。店舗選択画面で選び直してください。',
+    pickup_end_cleared:
+      '開催日時またはお店を変更したため、指定していた受取時刻を取り消しました。「店舗への連絡事項」で受取時刻を指定し直してください。',
     shop_list_loading: '店舗一覧を読み込み中です。しばらくしてから再度お試しください。',
     shop_not_deliverable_before_save:
       '開催場所と開催日時に対して、選択中の店舗は配達・営業条件を満たしていません。店舗を選び直してください。',
@@ -595,7 +597,13 @@ export default {
     minimum_participants_judgment_date_hint:
       '※注文期限の {days} 日前の時点で、参加者が {below} 人以下の場合、イベントを自動で中止します。',
     pick_up_time: '商品の受取日時',
-    pick_up_time_hint: '※商品は「イベント開始時刻30分前 〜 イベント開始時刻」の間でお受け取りください。',
+    pick_up_time_option: '{start}〜{end}',
+    pick_up_time_option_default: '{start}〜{end}（イベント開始まで・初期値）',
+    pick_up_time_hint:
+      '※お店は {window} の間に商品をお届けします。受取時刻を変えたい場合は、届け終わりの時刻を15分刻みで選べます。',
+    pick_up_time_hint_specified:
+      '※お店は {window} の間に商品をお届けします。この受取時刻はお店にも伝わります。開催日時やお店を変えると指定は取り消されます。',
+    pick_up_time_hint_fixed: '※お店が承認した受取時刻です。予約申請後は変更できません。',
     notice_title: '店舗への連絡事項',
     organizer_name: '担当者 氏名',
     organizer_company: '会社名/団体名',
@@ -840,6 +848,8 @@ export default {
     shop_not_open:
       '選択中の店舗の営業時間外です。受取時間帯（開始時刻の30分前〜開始時刻）が営業時間にかかるよう、開催開始日時を設定してください。',
     shop_not_in_delivery_area: '選択中の店舗は開催地への配達対象外です。別の店舗を選び直してください。',
+    pickup_end_out_of_range:
+      '指定した受取時刻は、お店の営業時間・イベント終了時刻・注文期限に合わなくなりました。受取時刻を指定し直してください。',
     no_orderable_menu_selected: '注文可能なメニューが選択されていません。1件以上のメニューを選んでください。',
     applicant_user_name_missing: 'ユーザー名が未設定です。プロフィールを更新してください。',
     applicant_user_image_missing: 'プロフィール画像が未設定です。プロフィールを更新してください。',

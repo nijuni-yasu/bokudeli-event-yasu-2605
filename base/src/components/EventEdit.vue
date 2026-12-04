@@ -559,6 +559,36 @@ watch(
   },
 )
 
+/**
+ * 下書きで開催日時またはお店を変えたら、主催者が指定した受取時刻を取り消して指定し直してもらう（#1427）。
+ * イベントの読み込み・購読でオブジェクトが入れ替わったときは主催者の変更ではないので対象外。
+ */
+watch(
+  () => {
+    const e = event.value
+    return {
+      target: e,
+      start: e?.event_start_datetime,
+      end: e?.event_end_datetime,
+      shopId: e?.shop_id ?? '',
+    }
+  },
+  (next, prev) => {
+    const e = next.target
+    if (e == null || e !== prev.target || e.event_status?.value !== 'in_draft') {
+      return
+    }
+    if (next.start === prev.start && next.end === prev.end && next.shopId === prev.shopId) {
+      return
+    }
+    if (e.event_pickup_end_datetime == null) {
+      return
+    }
+    e.event_pickup_end_datetime = undefined
+    showNotification($t('event_edit.pickup_end_cleared'), 'warning')
+  },
+)
+
 // 終了またはキャンセル済みのイベントは編集不可
 const isFinished = computed(
   () => event.value?.calculatedEventStatus === 'finished' || event.value?.calculatedEventStatus === 'event_canceled',
