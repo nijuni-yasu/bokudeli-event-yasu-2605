@@ -196,7 +196,7 @@ Enterprise 版は PF（`enterprise_id == null`）と同じコレクションを�
 - [ ] `functions/default/src/index.ts` の export 追加・削除がある場合、index.ts の import / export が同 PR で更新されているか（deploy yml への手書きは不要）
 - [ ] 更新漏れは 🚨 必須修正（マージ後も Function が未デプロイでサイレント障害になる）
 - [ ] export しない内部ヘルパー（他 Function から import するだけの関数）は対象外
-- [ ] 後方非互換なスキーマ変更・新規 Callable を含む PR で、複数 CI ワークフロー（`deploy_functions` / `deploy_user` / `deploy_partner` 等）間のデプロイ順序を明記・保証しているか
+- [ ] 後方非互換なスキーマ変更・新規 Callable・Hosting rewrite 先 Function を含む PR で、デプロイ順序が保証されているか。push 時の Functions → Hosting（user / partner / enterprise / support）は `deploy_pipeline.yml` が保証する（#2202 / #2226）。それ以外の組み合わせ（Firestore Rules / indexes と Functions、旧バージョンの画面を開いたままの利用者など）は PR に順序と影響を明記しているか
 - [ ] 型検査に必要な生成物（`auto-imports.d.ts` 等）を `.gitignore` に入れていないか（ローカルでは通っても CI の Typecheck が未解決シンボルで落ちる）
 
 ### 日付・時刻処理

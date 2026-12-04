@@ -231,6 +231,7 @@ python3 .agents/scripts/sandbox_reservation.py run \
 - **全体デプロイ**や指定がなければ、上記 6 本を **一括発火**する（**デフォルト**）
 - **禁止**: 1 本ごとに `gh run watch` で完了を待ってから次を発火する直列パターン
 - 同一リポの負荷を抑えたい場合やユーザーが明示した場合のみ、6 本を **順次発火**してよい
+- 6 本を一括発火すると Functions と Hosting は並列に動き、順序は保証されない（sandbox の動作確認では従来どおり）。Functions → Hosting の順序まで確かめたいときだけ、`deploy_pipeline.yml` を同じ `-f environment=development` で発火する（functions / user / partner / enterprise / support を順に実行。development / production への push 時に使う workflow と同じ）。workflow_dispatch は sandbox リポの**デフォルトブランチに `deploy_pipeline.yml` がある場合だけ**発火できる（作業ブランチにしか無いと API が 404 を返し、予約スクリプトは `workflow_unavailable` で発火しない）
 - sandbox fork に `deploy_enterprise.yml` が無い場合、その WF の `gh workflow run` は 404 等で失敗し得る。**他 WF は続行**し、失敗した WF だけユーザーに報告する
 
 ### 6. gh で実行するコマンド形

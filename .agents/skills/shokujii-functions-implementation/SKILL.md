@@ -65,6 +65,8 @@ onDocumentWritten 等の Firestore トリガーも createModuleLogger 等の共�
 
 export 漏れすると development / production では Trigger・Callable が未デプロイのままになる（コードはマージ済みでも GCP 上に存在しない）。
 
+development / production への push では `.github/workflows/deploy_pipeline.yml` が Functions の成功後に Hosting（user / partner / enterprise / support）をデプロイする。新しい Callable や `firebase.json` の Hosting rewrite で参照する Function を足しても、Hosting が先に公開されることはない（#2202 / #2226）。
+
 export しない内部ヘルパー（他 Function から import するだけの関数）は対象外。deploy 設定は `npm run verify:functions-deploy`（PR verify でも実行）で検証する。CI の方針とデプロイ失敗時の対処は [functions の CI デプロイ](../../../documents/実装メモ/functionsのCIデプロイ.md)を参照。
 
 ## クイックチェックリスト
