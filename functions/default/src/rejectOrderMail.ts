@@ -1,25 +1,19 @@
 import { DEFAULT_FROM, SUPPORT_MAIL, getOrganizerReplyTo } from './utils/mail.js'
 import { createModuleLogger } from './utils/logger.js'
+import { formatPickupDeliveryDateForMail } from './utils/pickupMail.js'
 import * as sgMail from './utils/sendgrid.js'
 import { getEventUrl, getPartnerOrderUrl } from './utils/urls.js'
 import { createOrdersForOrderDeadline, type OrderData } from './utils/order.js'
 import { ShokujiiEvent, getApplyingReservationEvents } from './stores/event.js'
 import { getConfigGlobal } from './stores/config.js'
 import { getEventPartnerShop } from './stores/partner.js'
-import {
-  convertToDateWeekdayShort,
-  convertToDatetimeWeekdayShort,
-  convertToDuration,
-} from '@shokujii/common/utils/datetime.js'
+import { convertToDateWeekdayShort, convertToDatetimeWeekdayShort } from '@shokujii/common/utils/datetime.js'
 import { HttpsError } from 'firebase-functions/https'
 
 const logger = createModuleLogger('rejectOrderMail')
 
 // テンプレートID
 const REJECT_ORDER_TEMPLATE_ID = 'd-f968252a99864a1a9e126b9863944832'
-
-// 定数
-const DELIVERY_DURATION = 30 // minutes
 
 interface TemplateDataForOrderDeadline {
   event_name: string
@@ -44,8 +38,7 @@ async function createTemplateDataForOrderDeadline(event: ShokujiiEvent): Promise
   const [order_count, order_total_price, orders] = await createOrdersForOrderDeadline(event)
   const event_start_datetime = event.event_start_datetime
   const date = convertToDateWeekdayShort(event_start_datetime)
-  const deliveryDuration = convertToDuration(event_start_datetime - DELIVERY_DURATION * 60 * 1000, event_start_datetime)
-  const delivery_date = `${deliveryDuration} （※${DELIVERY_DURATION}分の配達時間をいただいています）`
+  const delivery_date = formatPickupDeliveryDateForMail(event)
   const event_deadline_datetime = convertToDatetimeWeekdayShort(event.event_deadline_datetime)
 
   return {
