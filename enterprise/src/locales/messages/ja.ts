@@ -36,6 +36,7 @@ export default {
     },
     logout: {
       success: 'ログアウトしました。',
+      failed: 'ログアウトに失敗しました。しばらくしてから再度お試しください。',
     },
   },
   admin: {

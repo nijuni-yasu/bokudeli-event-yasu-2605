@@ -18,6 +18,7 @@ import { useNotification } from '@shokujii/base/composable/notification'
 import { getLogin, getProfile, getOrdersPath, getAdminDashboardPath } from '@/router/utils'
 import { performEnterpriseLogout } from '@/utils/enterpriseLogout'
 import { isEnterpriseAdmin } from '@/composable/useEnterpriseAdmin'
+import { reportClientError } from '@shokujii/base/utils/reportClientError.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -47,14 +48,40 @@ onMounted(async () => {
 })
 
 const isOpenLogoutDialog = ref(false)
+const isLogoutLoading = ref(false)
+/**
+ * ConfirmDialog は okClick を await せず直後に閉じるため、処理中は閉じる要求を無視して
+ * OK ボタンの loading を見せる（恒久対応は ConfirmDialog 側で別途）。
+ */
+const logoutDialogModel = computed({
+  get: () => isOpenLogoutDialog.value,
+  set: (value: boolean) => {
+    if (!value && isLogoutLoading.value) {
+      return
+    }
+    isOpenLogoutDialog.value = value
+  },
+})
 const handleLogoutDialog = () => {
   isOpenLogoutDialog.value = true
 }
 
 const logout = async () => {
-  await performEnterpriseLogout('logout')
-  notification.show(t('enterprise.logout.success'), 'success')
-  await router.push(getLogin())
+  if (isLogoutLoading.value) {
+    return
+  }
+  isLogoutLoading.value = true
+  try {
+    await performEnterpriseLogout('logout')
+    isOpenLogoutDialog.value = false
+    notification.show(t('enterprise.logout.success'), 'success')
+    await router.push(getLogin())
+  } catch (err: unknown) {
+    reportClientError(err, { componentInfo: 'UserProfile.logout' })
+    notification.show(t('enterprise.logout.failed'), 'error')
+  } finally {
+    isLogoutLoading.value = false
+  }
 }
 </script>
 
@@ -146,10 +173,11 @@ const logout = async () => {
     <!-- !SECTION -->
   </UserAvatar>
   <confirm-dialog
-    v-model="isOpenLogoutDialog"
+    v-model="logoutDialogModel"
     :is-confirm="true"
     :ok-text="$t('user_profile.logout')"
     :ok-click="logout"
+    :ok-loading-state="isLogoutLoading"
   >
     <v-card-text class="text-center py-10 text-h4">
       {{ $t('user_profile.logout_modal_title') }}
