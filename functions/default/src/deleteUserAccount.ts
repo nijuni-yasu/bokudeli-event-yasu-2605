@@ -63,10 +63,45 @@ const cleanupUserChatData = async (uid: string): Promise<void> => {
   }
 }
 
+/**
+ * エンタープライズ従業員（テナントユーザー）のトークンか。
+ * enterprise_id / user_type claim と Identity Platform の tenant のどれか一つでもあれば該当とする。
+ */
+const isEnterpriseTenantToken = (token: Record<string, unknown> | undefined): boolean => {
+  if (token == null) {
+    return false
+  }
+  const enterpriseId = token.enterprise_id
+  if (typeof enterpriseId === 'string' && enterpriseId !== '') {
+    return true
+  }
+  if (token.user_type === 'enterprise') {
+    return true
+  }
+  const firebaseClaims = token.firebase
+  if (firebaseClaims != null && typeof firebaseClaims === 'object' && 'tenant' in firebaseClaims) {
+    const tenant = firebaseClaims.tenant
+    if (typeof tenant === 'string' && tenant !== '') {
+      return true
+    }
+  }
+  return false
+}
+
 export const deleteUserAccount = onCall<unknown, Promise<{ success: true }>>(async (request) => {
   const uid = request.auth?.uid
   if (uid == null) {
     throw new HttpsError('unauthenticated', '認証が必要です')
+  }
+
+  // エンタープライズ従業員は自己削除できない。退職・無効化は全社管理者の disableEnterpriseMember に一本化する
+  // （documents/08_エンタープライズ/10_仕様/05_認証・テナント.md §6.3、#2451）
+  if (isEnterpriseTenantToken(request.auth?.token)) {
+    logger.warn('deleteUserAccount rejected for enterprise user', { userId: uid })
+    throw new HttpsError(
+      'permission-denied',
+      'エンタープライズ版ではアカウントを削除できません。アカウントの停止は管理者に依頼してください',
+    )
   }
 
   try {
