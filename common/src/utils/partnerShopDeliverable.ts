@@ -1,5 +1,6 @@
 import type { PartnerShop } from '../schemas/PartnerShop.js'
-import { isInShopTime } from './datetime.js'
+import { isShopClosedOnDay } from './datetime.js'
+import { isPickupWindowInShopTime } from './eventPickup.js'
 
 /** 開催地の緯度経度（km 距離計算用） */
 export type EventLocationLatLng = {
@@ -48,50 +49,102 @@ function isWithinShopDeliveryRange(shop: PartnerShop, eventLocation: EventLocati
 }
 
 /**
+ * 店舗に注文できない理由。
+ * - SHOP_NOT_IN_DELIVERY_AREA: 開催地が配達圏外
+ * - SHOP_CLOSED_DAY: 開催日が定休日
+ * - SHOP_OUTSIDE_HOURS: 開催日は営業日だが、受取枠（開始 30 分前〜開始時刻）が営業時間に重ならない
+ */
+export const PARTNER_SHOP_UNAVAILABLE_REASONS = [
+  'SHOP_NOT_IN_DELIVERY_AREA',
+  'SHOP_CLOSED_DAY',
+  'SHOP_OUTSIDE_HOURS',
+] as const
+
+export type PartnerShopUnavailableReason = (typeof PARTNER_SHOP_UNAVAILABLE_REASONS)[number]
+
+/** {@link getPartnerShopsWithAvailability} が店舗に付け足す項目 */
+export type PartnerShopAvailability = {
+  distance: number
+  min_orders_on_spot: number
+  /** 注文できない理由。空なら注文できる */
+  unavailable_reasons: PartnerShopUnavailableReason[]
+}
+
+export type PartnerShopWithAvailability = PartnerShop & PartnerShopAvailability
+
+/** 開始日時に対する営業日・営業時間の不可理由（受取枠が営業時間に重なれば空） */
+function getShopHoursUnavailableReasons(shop: PartnerShop, eventStartMillis: number): PartnerShopUnavailableReason[] {
+  if (isPickupWindowInShopTime(eventStartMillis, shop)) {
+    return []
+  }
+  return [isShopClosedOnDay(eventStartMillis, shop) ? 'SHOP_CLOSED_DAY' : 'SHOP_OUTSIDE_HOURS']
+}
+
+/**
+ * 承認済みかつ営業中（`is_approved && is_open`）の全店舗に、距離・注文の目安・注文できない理由を付けて返す。
+ * 店舗住所の緯度経度が無い店舗は距離を出せないため含めない。
+ * 並びは注文できる店舗が先、各グループ内は距離の近い順。
+ * eventStartMillis が無いときは営業日・営業時間を判定しない。
+ */
+export function getPartnerShopsWithAvailability<T extends PartnerShop>(
+  eventLocation: EventLocationLatLng | null,
+  eventStartMillis: number | null | undefined,
+  partnerShops: readonly T[] | null | undefined,
+): (T & PartnerShopAvailability)[] {
+  if (eventLocation == null || partnerShops == null || partnerShops.length === 0) {
+    return []
+  }
+  const startMillis = eventStartMillis != null && eventStartMillis !== 0 ? eventStartMillis : null
+
+  return partnerShops
+    .filter((shop) => shop.is_approved && shop.is_open)
+    .map((shop) => {
+      if (shop.shop_address_longitude == null || shop.shop_address_latitude == null) {
+        return null
+      }
+      const dist = distanceKmBetween(eventLocation, {
+        longitude: shop.shop_address_longitude,
+        latitude: shop.shop_address_latitude,
+      })
+      const rangeIndex = shop.shop_range_min_orders.findIndex((order) => order?.range != null && order.range >= dist)
+      const min_orders_on_spot = shop.shop_range_min_orders[rangeIndex]?.min_orders ?? 30
+      const unavailable_reasons: PartnerShopUnavailableReason[] = [
+        ...(isWithinShopDeliveryRange(shop, eventLocation) ? [] : (['SHOP_NOT_IN_DELIVERY_AREA'] as const)),
+        ...(startMillis != null ? getShopHoursUnavailableReasons(shop, startMillis) : []),
+      ]
+      return Object.assign(Object.create(Object.getPrototypeOf(shop)), shop, {
+        distance: dist,
+        min_orders_on_spot,
+        unavailable_reasons,
+      }) as T & PartnerShopAvailability
+    })
+    .filter((row): row is T & PartnerShopAvailability => row != null)
+    .sort((a, b) => {
+      const aAvailable = a.unavailable_reasons.length === 0
+      const bAvailable = b.unavailable_reasons.length === 0
+      if (aAvailable !== bAvailable) {
+        return aAvailable ? -1 : 1
+      }
+      return a.distance - b.distance
+    })
+}
+
+/**
  * 郵便番号から解決した位置と開催開始日時に対し、配達・営業条件を満たす店のみを返す。
- * 並びは距離レンジに応じた min_orders_on_spot の昇順（EventEdit.vue の shops computed と同一ルール）。
+ * 営業条件は受取枠（開始 30 分前〜開始時刻）が営業時間に少しでも重なるか。
+ * 並びは距離の近い順（{@link getPartnerShopsWithAvailability} の注文できる店舗のみ）。
  */
 export function getDeliverablePartnerShopsSorted(
   eventLocation: EventLocationLatLng | null,
   eventStartMillis: number | null | undefined,
   partnerShops: readonly PartnerShop[] | null | undefined,
 ): DeliverablePartnerShop[] {
-  if (eventLocation == null || partnerShops == null || partnerShops.length === 0) {
-    return []
-  }
   if (eventStartMillis == null || eventStartMillis === 0) {
     return []
   }
-
-  const mapped = partnerShops
-    .map((shop) => {
-      if (shop.shop_address_longitude == null || shop.shop_address_latitude == null) {
-        return null
-      }
-      const shopLocation: EventLocationLatLng = {
-        longitude: shop.shop_address_longitude,
-        latitude: shop.shop_address_latitude,
-      }
-      const dist = distanceKmBetween(eventLocation, shopLocation)
-      const rangeIndex = shop.shop_range_min_orders.findIndex((order) => order?.range != null && order.range >= dist)
-      const min_orders_on_spot = shop.shop_range_min_orders[rangeIndex]?.min_orders ?? 30
-      const withExtras = Object.assign(Object.create(Object.getPrototypeOf(shop)), shop, {
-        distance: dist,
-        min_orders_on_spot,
-      }) as DeliverablePartnerShop
-      return withExtras
-    })
-    .filter((row): row is DeliverablePartnerShop => row != null)
-    .filter(
-      (shop) =>
-        isWithinShopDeliveryRange(shop, eventLocation) &&
-        isInShopTime(eventStartMillis, shop) &&
-        shop.is_approved &&
-        shop.is_open,
-    )
-    .sort((a, b) => a.min_orders_on_spot - b.min_orders_on_spot)
-
-  return mapped
+  return getPartnerShopsWithAvailability(eventLocation, eventStartMillis, partnerShops).filter(
+    (shop) => shop.unavailable_reasons.length === 0,
+  )
 }
 
 /**

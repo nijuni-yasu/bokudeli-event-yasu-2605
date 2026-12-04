@@ -4,6 +4,7 @@ import { PartnerShop } from '../schemas/PartnerShop.js'
 import {
   distanceKmBetween,
   getDeliverablePartnerShopsSorted,
+  getPartnerShopsWithAvailability,
   isPartnerShopIdDeliverableAt,
 } from './partnerShopDeliverable.js'
 
@@ -20,14 +21,20 @@ function makeShop(
   lon: number,
   overrides: Partial<ConstructorParameters<typeof PartnerShop>[2]> = {},
 ): PartnerShop {
-  return new PartnerShop('partner1', shopId, {
+  const { shop_time, ...rest } = overrides
+  const shop = new PartnerShop('partner1', shopId, {
     shop_address_latitude: lat,
     shop_address_longitude: lon,
     is_approved: true,
     is_open: true,
     shop_name: `Shop ${shopId}`,
-    ...overrides,
+    ...rest,
   })
+  // コンストラクタは shop_time を DB 形式の文字列で parse するため、App 形式（ミリ秒）は生成後に代入する
+  if (shop_time != null) {
+    shop.shop_time = shop_time
+  }
+  return shop
 }
 
 describe('distanceKmBetween', () => {
@@ -82,5 +89,87 @@ describe('isPartnerShopIdDeliverableAt', () => {
 
   it('配達圏外なら false', () => {
     expect(isPartnerShopIdDeliverableAt('osaka', tokyoStation, start, [near])).toBe(false)
+  })
+})
+
+describe('getPartnerShopsWithAvailability', () => {
+  const start = mondayNoonJst2026()
+  /** 0:00 からのミリ秒（shop_time の時刻表現） */
+  const hm = (hour: number): number => hour * 60 * 60 * 1000
+  const closedAll: PartnerShop['shop_time'] = Array.from({ length: 7 }, () => ({
+    is_open: false,
+    time_start: hm(11),
+    time_end: hm(14),
+    time_start2: null,
+    time_end2: null,
+  }))
+  /** 月曜（index 1）だけ指定時間で営業 */
+  const mondayOnly = (startHour: number, endHour: number): PartnerShop['shop_time'] =>
+    closedAll.map((t, i) => (i === 1 ? { ...t, is_open: true, time_start: hm(startHour), time_end: hm(endHour) } : t))
+
+  it('開催地が null のときは空配列', () => {
+    expect(getPartnerShopsWithAvailability(null, start, [makeShop('a', 35.681236, 139.767125)])).toEqual([])
+  })
+
+  it('注文できる店舗は理由が空', () => {
+    const list = getPartnerShopsWithAvailability(tokyoStation, start, [makeShop('near', 35.681236, 139.767125)])
+    expect(list.map((s) => [s.shop_id, s.unavailable_reasons])).toEqual([['near', []]])
+  })
+
+  it('配達圏外の店舗も SHOP_NOT_IN_DELIVERY_AREA 付きで含める', () => {
+    const list = getPartnerShopsWithAvailability(tokyoStation, start, [makeShop('far', 34.693738, 135.502165)])
+    expect(list.map((s) => [s.shop_id, s.unavailable_reasons])).toEqual([['far', ['SHOP_NOT_IN_DELIVERY_AREA']]])
+  })
+
+  it('開催日が定休日なら SHOP_CLOSED_DAY', () => {
+    const shop = makeShop('closed', 35.681236, 139.767125, { shop_time: closedAll })
+    const list = getPartnerShopsWithAvailability(tokyoStation, start, [shop])
+    expect(list[0]?.unavailable_reasons).toEqual(['SHOP_CLOSED_DAY'])
+  })
+
+  it('営業日だが受取枠が営業時間に重ならなければ SHOP_OUTSIDE_HOURS', () => {
+    const shop = makeShop('dinner', 35.681236, 139.767125, { shop_time: mondayOnly(17, 21) })
+    const list = getPartnerShopsWithAvailability(tokyoStation, start, [shop])
+    expect(list[0]?.unavailable_reasons).toEqual(['SHOP_OUTSIDE_HOURS'])
+  })
+
+  it('理由が複数あればすべて返す', () => {
+    const shop = makeShop('farClosed', 34.693738, 135.502165, { shop_time: closedAll })
+    const list = getPartnerShopsWithAvailability(tokyoStation, start, [shop])
+    expect(list[0]?.unavailable_reasons).toEqual(['SHOP_NOT_IN_DELIVERY_AREA', 'SHOP_CLOSED_DAY'])
+  })
+
+  it('開始日時が無いときは営業日・営業時間を判定しない', () => {
+    const shop = makeShop('closed', 35.681236, 139.767125, { shop_time: closedAll })
+    const list = getPartnerShopsWithAvailability(tokyoStation, null, [shop])
+    expect(list[0]?.unavailable_reasons).toEqual([])
+  })
+
+  it('未承認・閉店・緯度経度なしの店舗は含めない', () => {
+    const list = getPartnerShopsWithAvailability(tokyoStation, start, [
+      makeShop('notApproved', 35.681236, 139.767125, { is_approved: false }),
+      makeShop('notOpen', 35.681236, 139.767125, { is_open: false }),
+      makeShop('noLocation', 35.681236, 139.767125, { shop_address_latitude: undefined }),
+    ])
+    expect(list).toEqual([])
+  })
+
+  it('注文できる店舗が先、各グループ内は距離の近い順', () => {
+    // 東京駅から北へ約 1.1 km / 2.2 km / 3.3 km / 4.4 km
+    const list = getPartnerShopsWithAvailability(tokyoStation, start, [
+      makeShop('closed4', 35.721236, 139.767125, { shop_time: closedAll }),
+      makeShop('ok3', 35.711236, 139.767125),
+      makeShop('closed1', 35.691236, 139.767125, { shop_time: closedAll }),
+      makeShop('ok2', 35.701236, 139.767125),
+    ])
+    expect(list.map((s) => s.shop_id)).toEqual(['ok2', 'ok3', 'closed1', 'closed4'])
+  })
+
+  it('getDeliverablePartnerShopsSorted は注文できる店舗だけを返す', () => {
+    const list = getDeliverablePartnerShopsSorted(tokyoStation, start, [
+      makeShop('ok', 35.681236, 139.767125),
+      makeShop('closed', 35.681236, 139.767125, { shop_time: closedAll }),
+    ])
+    expect(list.map((s) => s.shop_id)).toEqual(['ok'])
   })
 })

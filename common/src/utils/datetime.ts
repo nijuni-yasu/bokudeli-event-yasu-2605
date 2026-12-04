@@ -280,6 +280,62 @@ export function isInShopTime(targetTime: number, shop: PartnerShop, zone = DEFAU
   })
 }
 
+/** 営業時間帯（エポックミリ秒の閉区間） */
+export type ShopOpenRange = {
+  start: number
+  end: number
+}
+
+/**
+ * 指定日時を含む日の店舗の営業時間帯を返す。定休日なら空配列。
+ * 1 日 2 枠（time_start〜time_end と time_start2〜time_end2）まで。2 枠目は両端がそろっているときだけ返す。
+ */
+export function getShopOpenRangesOnDay(
+  targetTime: number,
+  shop: PartnerShop,
+  zone = DEFAULT_TIME_ZONE,
+  locale = DEFAULT_LOCALE,
+): ShopOpenRange[] {
+  const shopTime = shop.shop_time[getDayOfWeek(targetTime, zone, locale)]
+  if (shopTime == null || !shopTime.is_open) {
+    return []
+  }
+  const midnight = getStartOfDay(targetTime, zone)
+  const ranges: ShopOpenRange[] = [{ start: midnight + shopTime.time_start, end: midnight + shopTime.time_end }]
+  if (shopTime.time_start2 != null && shopTime.time_end2 != null) {
+    ranges.push({ start: midnight + shopTime.time_start2, end: midnight + shopTime.time_end2 })
+  }
+  return ranges
+}
+
+/** 指定日時を含む日が店舗の定休日か */
+export function isShopClosedOnDay(
+  targetTime: number,
+  shop: PartnerShop,
+  zone = DEFAULT_TIME_ZONE,
+  locale = DEFAULT_LOCALE,
+): boolean {
+  return getShopOpenRangesOnDay(targetTime, shop, zone, locale).length === 0
+}
+
+/**
+ * 時間帯 [rangeStart, rangeEnd] が店舗の営業時間に少しでも重なるか（端点が接するだけでも重なりとみなす）。
+ * 例: 営業 19:00 まで、時間帯 19:00〜19:30 → true。
+ * 時間帯が日をまたぐ場合は、開始日と終了日の両方の営業時間を見る。
+ */
+export function isTimeRangeOverlappingShopTime(
+  rangeStart: number,
+  rangeEnd: number,
+  shop: PartnerShop,
+  zone = DEFAULT_TIME_ZONE,
+  locale = DEFAULT_LOCALE,
+): boolean {
+  const days = getStartOfDay(rangeStart, zone) === getStartOfDay(rangeEnd, zone) ? [rangeStart] : [rangeStart, rangeEnd]
+  return days.some((day) =>
+    getShopOpenRangesOnDay(day, shop, zone, locale).some((open) => open.start <= rangeEnd && rangeStart <= open.end),
+  )
+}
+
 // --- イベント繰り返しコピープレビュー用日時計算 documents/02_主催者獲得と継続/05_イベント繰り返し作成.md 5.3 ---
 
 /** 月内で何週目か 1〜5（{@link getNthWeekdayOfMonthDateTime} の weekNumber と同じ定義） */
