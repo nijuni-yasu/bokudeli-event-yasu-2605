@@ -258,6 +258,35 @@ export const getEvent = async (eventId: string, transaction?: Transaction): Prom
 }
 
 /**
+ * event_id で検索した候補のうち、文書のパスと保存値が一致するイベントだけを返す（#2440）。
+ *
+ * event_id・community_id・partner_id はコミュニティの管理者が書ける値である。
+ * 別コミュニティのイベントを名乗る文書で権限判定や注文取得を迂回されないよう、
+ * communities/{community_id}/events/{event_id} のパスにある文書だけを候補にする。
+ * 同じ ID の文書が複数のコミュニティにありうるため、権限判定は呼び出し側で候補ごとに行う。
+ */
+export const getPathConsistentEventsById = async (eventId: string): Promise<ShokujiiEvent[]> => {
+  const db = getFirestore()
+  const snapshot = await db
+    .collectionGroup('events')
+    .where('event_id', '==', eventId)
+    .limit(10)
+    .withConverter(new ShokujiiEventConverter())
+    .get()
+  return snapshot.docs
+    .filter((doc) => {
+      const communityRef = doc.ref.parent.parent
+      return (
+        doc.id === eventId &&
+        communityRef != null &&
+        communityRef.parent.id === 'communities' &&
+        communityRef.id === doc.data().community_id
+      )
+    })
+    .map((doc) => doc.data())
+}
+
+/**
  * communities/{communityId}/events/{eventId} を直接参照して取得する。
  *
  * Callable・Webhook・Scheduled で communityId と eventId の両方が分かる場合はこちらを優先する。

@@ -3,6 +3,7 @@ import type { Request } from 'firebase-functions/https'
 import { getCommunity } from '../stores/community.js'
 import { getConfigGlobal } from '../stores/config.js'
 import { getEnterpriseById, getEnterpriseMember } from '../stores/enterprise.js'
+import { getPathConsistentEventsById, type ShokujiiEvent } from '../stores/event.js'
 import { createModuleLogger } from './logger.js'
 
 const logger = createModuleLogger('eventPdfAccess')
@@ -99,4 +100,30 @@ export const canAccessEventPdf = async (
     return true
   }
   return isSameEnterpriseActiveMember(token, enterpriseId)
+}
+
+export type EventPdfTargetResolution =
+  | { status: 'not-found' }
+  | { status: 'forbidden' }
+  | { status: 'ok'; event: ShokujiiEvent }
+
+/**
+ * PDF の対象イベントを解決し、呼び出しユーザーが取得できるかを判定する。
+ * 候補はパスと保存値が一致するイベントだけ（getPathConsistentEventsById）。権限判定と注文取得を同じ実在イベントに結び付ける。
+ */
+export const resolveEventForPdf = async (
+  token: DecodedIdToken,
+  eventId: string,
+  options: EventPdfAccessOptions,
+): Promise<EventPdfTargetResolution> => {
+  const candidates = await getPathConsistentEventsById(eventId)
+  if (candidates.length === 0) {
+    return { status: 'not-found' }
+  }
+  for (const event of candidates) {
+    if (await canAccessEventPdf(token, event, options)) {
+      return { status: 'ok', event }
+    }
+  }
+  return { status: 'forbidden' }
 }

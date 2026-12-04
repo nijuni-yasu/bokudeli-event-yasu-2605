@@ -1,10 +1,9 @@
 import path from 'path'
 import { pipeline } from 'stream/promises'
 import { onRequest } from 'firebase-functions/https'
-import { getEvent } from './stores/event.js'
 import { getUsersByUserIds } from './stores/user.js'
 import { PdfGenerator } from './utils/PdfGenerator.js'
-import { canAccessEventPdf, verifyJwtAuthorization } from './utils/eventPdfAccess.js'
+import { resolveEventForPdf, verifyJwtAuthorization } from './utils/eventPdfAccess.js'
 import { createModuleLogger } from './utils/logger.js'
 import { buildSortedMenuRows, buildValidNameRows, createTemplateMergeData } from './utils/namesPrintPdf.js'
 import { filterPartnerSuppliedOrders } from '@shokujii/common/utils/eventItemType.js'
@@ -45,18 +44,18 @@ export const namesprint = onRequest(
     }
     logger.info('namesprint request', { uid: decodedToken.uid, eventId })
 
-    const event = await getEvent(eventId)
-    if (event == null) {
+    // 名簿はイベントの店舗・コミュニティのマネージャー・support だけが取得できる（#2440）
+    const resolution = await resolveEventForPdf(decodedToken, eventId, { allowPartner: true })
+    if (resolution.status === 'not-found') {
       res.status(404).send('Event not found')
       return
     }
-
-    // 名簿はイベントの店舗・コミュニティのマネージャー・support だけが取得できる（#2440）
-    if (!(await canAccessEventPdf(decodedToken, event, { allowPartner: true }))) {
+    if (resolution.status === 'forbidden') {
       logger.warn('namesprint forbidden', { uid: decodedToken.uid, eventId })
       res.status(403).send('Forbidden')
       return
     }
+    const event = resolution.event
 
     const orders = filterPartnerSuppliedOrders(await event.getOrders('ordered'))
     const rows = buildSortedMenuRows(orders)

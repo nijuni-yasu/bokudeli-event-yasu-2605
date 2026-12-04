@@ -33,7 +33,7 @@ vi.mock('firebase-admin/auth', () => ({
 }))
 
 vi.mock('./stores/event.js', () => ({
-  getEvent: (...args: unknown[]) => getEventMock(...args),
+  getPathConsistentEventsById: (...args: unknown[]) => getEventMock(...args),
 }))
 
 vi.mock('./stores/user.js', () => ({
@@ -128,15 +128,17 @@ beforeEach(() => {
   })
   getEventMock.mockImplementation(async (eventId: string) =>
     eventId === 'event-1'
-      ? {
-          id: 'event-1',
-          community_id: 'community-1',
-          community_account: 'community',
-          partner_id: PARTNER,
-          event_desc: '<p>説明</p>',
-          getOrders: vi.fn(async () => []),
-        }
-      : undefined,
+      ? [
+          {
+            id: 'event-1',
+            community_id: 'community-1',
+            community_account: 'community',
+            partner_id: PARTNER,
+            event_desc: '<p>説明</p>',
+            getOrders: vi.fn(async () => []),
+          },
+        ]
+      : [],
   )
   getCommunityMock.mockResolvedValue({
     id: 'community-1',
@@ -188,6 +190,38 @@ describe('namesprint（#2440）', () => {
   })
 })
 
+describe('namesprint の候補イベント（#2440 RC-1）', () => {
+  it('同じ ID の候補が複数あっても、権限のある候補の注文だけを読む', async () => {
+    const otherOrders = vi.fn(async () => [])
+    const ownOrders = vi.fn(async () => [])
+    getEventMock.mockResolvedValue([
+      { id: 'event-1', community_id: 'other-community', partner_id: 'someone-else', getOrders: otherOrders },
+      { id: 'event-1', community_id: 'community-1', partner_id: PARTNER, getOrders: ownOrders },
+    ])
+    getCommunityMock.mockImplementation(async (communityId: string) => ({
+      id: communityId,
+      enterprise_id: null,
+      hasRole: async () => false,
+    }))
+
+    const res = await call(namesprint, PARTNER)
+
+    expect(statusOf(res)).toBe(200)
+    expect(ownOrders).toHaveBeenCalled()
+    expect(otherOrders).not.toHaveBeenCalled()
+  })
+
+  it('どの候補にも権限が無ければ 403 で注文を読まない', async () => {
+    const getOrders = vi.fn(async () => [])
+    getEventMock.mockResolvedValue([
+      { id: 'event-1', community_id: 'community-1', partner_id: 'someone-else', getOrders },
+    ])
+
+    expect(statusOf(await call(namesprint, OTHER))).toBe(403)
+    expect(getOrders).not.toHaveBeenCalled()
+  })
+})
+
 describe('flyer（#2440）', () => {
   it('Authorization が無い・不正なら 401 で PDF を作らない', async () => {
     expect(statusOf(await call(flyer, undefined))).toBe(401)
@@ -216,7 +250,7 @@ describe('flyer（#2440）', () => {
   })
 
   it('存在しないイベントは 404', async () => {
-    getEventMock.mockResolvedValue(undefined)
+    getEventMock.mockResolvedValue([])
 
     expect(statusOf(await call(flyer, MANAGER))).toBe(404)
   })

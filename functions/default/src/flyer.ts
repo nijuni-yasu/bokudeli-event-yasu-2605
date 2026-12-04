@@ -6,9 +6,8 @@ import sharp, { type Region, type ResizeOptions } from 'sharp'
 import { onRequest } from 'firebase-functions/https'
 import { convertHtmlToPlaneText } from '@shokujii/common/utils/converter.js'
 import { getEventCoverStoragePath } from '@shokujii/common/utils/storagePaths.js'
-import { getEvent } from './stores/event.js'
 import { PdfGenerator } from './utils/PdfGenerator.js'
-import { canAccessEventPdf, verifyJwtAuthorization } from './utils/eventPdfAccess.js'
+import { resolveEventForPdf, verifyJwtAuthorization } from './utils/eventPdfAccess.js'
 import { createModuleLogger } from './utils/logger.js'
 import { getEventUrl, convertStoragePathToURL } from './utils/urls.js'
 
@@ -159,18 +158,18 @@ export const flyer = onRequest(
     const size = SUPPORTED_SIZES.has(sizeParam) ? sizeParam : 'A4'
     logger.info('flyer request', { uid: decodedToken.uid, eventId, size })
 
-    const event = await getEvent(eventId)
-    if (event == null) {
+    // チラシはコミュニティのマネージャーと support だけが取得できる。公開イベントでも管理画面の外には出さない（#2440）
+    const resolution = await resolveEventForPdf(decodedToken, eventId, { allowPartner: false })
+    if (resolution.status === 'not-found') {
       res.status(404).send('Event not found')
       return
     }
-
-    // チラシはコミュニティのマネージャーと support だけが取得できる。公開イベントでも管理画面の外には出さない（#2440）
-    if (!(await canAccessEventPdf(decodedToken, event, { allowPartner: false }))) {
+    if (resolution.status === 'forbidden') {
       logger.warn('flyer forbidden', { uid: decodedToken.uid, eventId })
       res.status(403).send('Forbidden')
       return
     }
+    const event = resolution.event
 
     const eventDesc = convertHtmlToPlaneText(event.event_desc ?? '')
     const eventCoverUrl = convertStoragePathToURL(getEventCoverStoragePath(event.community_id, event.id))

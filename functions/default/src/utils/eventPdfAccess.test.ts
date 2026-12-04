@@ -1,14 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DecodedIdToken } from 'firebase-admin/auth'
 
-const { verifyIdTokenMock, getCommunityMock, getConfigGlobalMock, getEnterpriseByIdMock, getEnterpriseMemberMock } =
-  vi.hoisted(() => ({
-    verifyIdTokenMock: vi.fn(),
-    getCommunityMock: vi.fn(),
-    getConfigGlobalMock: vi.fn(),
-    getEnterpriseByIdMock: vi.fn(),
-    getEnterpriseMemberMock: vi.fn(),
-  }))
+const {
+  verifyIdTokenMock,
+  getCommunityMock,
+  getConfigGlobalMock,
+  getEnterpriseByIdMock,
+  getEnterpriseMemberMock,
+  getPathConsistentEventsByIdMock,
+} = vi.hoisted(() => ({
+  verifyIdTokenMock: vi.fn(),
+  getCommunityMock: vi.fn(),
+  getConfigGlobalMock: vi.fn(),
+  getEnterpriseByIdMock: vi.fn(),
+  getEnterpriseMemberMock: vi.fn(),
+  getPathConsistentEventsByIdMock: vi.fn(),
+}))
+
+vi.mock('../stores/event.js', () => ({
+  getPathConsistentEventsById: (...args: unknown[]) => getPathConsistentEventsByIdMock(...args),
+}))
 
 vi.mock('firebase-admin/auth', () => ({
   getAuth: () => ({ verifyIdToken: verifyIdTokenMock }),
@@ -31,7 +42,7 @@ vi.mock('./logger.js', () => ({
   createModuleLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }))
 
-import { canAccessEventPdf, verifyJwtAuthorization } from './eventPdfAccess.js'
+import { canAccessEventPdf, resolveEventForPdf, verifyJwtAuthorization } from './eventPdfAccess.js'
 
 const SUPPORT = 'support-user'
 const MANAGER = 'manager-user'
@@ -178,5 +189,28 @@ describe('verifyJwtAuthorization', () => {
     verifyIdTokenMock.mockResolvedValue(pfToken(MANAGER))
     expect(await verifyJwtAuthorization({ headers: { authorization: 'JWT good' } })).toMatchObject({ uid: MANAGER })
     expect(verifyIdTokenMock).toHaveBeenCalledWith('good')
+  })
+})
+
+describe('resolveEventForPdf', () => {
+  const options = { allowPartner: true }
+
+  it('候補が無ければ not-found', async () => {
+    getPathConsistentEventsByIdMock.mockResolvedValue([])
+    expect(await resolveEventForPdf(pfToken(MANAGER), 'event-1', options)).toEqual({ status: 'not-found' })
+  })
+
+  it('権限のある候補を返す', async () => {
+    const own = { id: 'event-1', ...pfEvent }
+    getPathConsistentEventsByIdMock.mockResolvedValue([
+      { id: 'event-1', community_id: 'missing', partner_id: 'x' },
+      own,
+    ])
+    expect(await resolveEventForPdf(pfToken(MANAGER), 'event-1', options)).toEqual({ status: 'ok', event: own })
+  })
+
+  it('どの候補にも権限が無ければ forbidden', async () => {
+    getPathConsistentEventsByIdMock.mockResolvedValue([{ id: 'event-1', ...pfEvent }])
+    expect(await resolveEventForPdf(pfToken(OTHER), 'event-1', options)).toEqual({ status: 'forbidden' })
   })
 })
