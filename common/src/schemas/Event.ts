@@ -139,6 +139,8 @@ export const EventDbSchema = z.object({
   canceled_at: TimestampSchema.optional(),
   canceled_by: z.string().nonempty().optional(),
   minimum_participants: optionalDeleteField(MinimumParticipantsDbInnerSchema),
+  /** 主催者が指定した受取時刻（受取枠の終わり）。未指定はイベント開始時刻を使う（#1427） */
+  event_pickup_end_datetime: optionalDeleteField(TimestampSchema),
 })
 
 /** applying_reservation 遷移時に主催者連絡先を必須とするための追加バリデーション */
@@ -214,6 +216,7 @@ const EventAppSchema = z.object({
   canceled_at: EpochMillisSchema.optional(),
   canceled_by: z.string().nonempty().optional(),
   minimum_participants: MinimumParticipantsAppSchema.optional(),
+  event_pickup_end_datetime: EpochMillisSchema.optional(),
 })
 
 export const convertEventToDb = (event: Event, updated_by: string) => {
@@ -285,6 +288,8 @@ export class Event {
   canceled_at?: number
   canceled_by?: string
   minimum_participants?: MinimumParticipantsType
+  /** 主催者が指定した受取時刻（受取枠の終わり）。実際に使う値は getEventPickupEndDatetime で求める */
+  event_pickup_end_datetime?: number
 
   constructor(id: string, src: Partial<Event>) {
     Object.assign(this, EventAppSchema.parse({ ...src, event_id: id }))

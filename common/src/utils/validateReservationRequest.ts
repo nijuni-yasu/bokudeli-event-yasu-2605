@@ -5,7 +5,7 @@ import { User } from '../schemas/User.js'
 import { UserPersonalInformation } from '../schemas/UserPersonalInformation.js'
 import { isPartnerSuppliedItem } from './eventItemType.js'
 import { isValidEmail, isValidPhone } from './contactFormat.js'
-import { isPickupWindowInShopTime } from './eventPickup.js'
+import { isEventPickupEndSelectable, isPickupWindowInShopTime } from './eventPickup.js'
 import { EventLocationLatLng, isPartnerShopIdInDeliveryRange } from './partnerShopDeliverable.js'
 import { getReservationLeadTimeMinMillis } from './reservationLeadTime.js'
 
@@ -21,6 +21,7 @@ export const RESERVATION_REQUEST_REASON_CODES = [
   'SHOP_CLOSED',
   'SHOP_NOT_OPEN',
   'SHOP_NOT_IN_DELIVERY_AREA',
+  'PICKUP_END_OUT_OF_RANGE',
   'NO_ORDERABLE_MENU_SELECTED',
   'APPLICANT_USER_NAME_MISSING',
   'APPLICANT_USER_IMAGE_MISSING',
@@ -78,6 +79,7 @@ export function validateReservationRequest(input: ValidateReservationRequestInpu
 
   validateEventStart(event.event_start_datetime, nowMillis, reasons)
   validateShop(event.shop_id, event.event_start_datetime, partnerShops, location, reasons)
+  validatePickupEnd(event, partnerShops, reasons)
   validateMenus(eventMenus, reasons)
   validateApplicant(user, personalInformation, authEmail, reasons)
   validateEventDbAndOrganizer(event, handleUserId, reasons)
@@ -129,6 +131,24 @@ function validateShop(
   }
   if (!isPartnerShopIdInDeliveryRange(shopId, location, partnerShops)) {
     reasons.add('SHOP_NOT_IN_DELIVERY_AREA')
+  }
+}
+
+/**
+ * 主催者が指定した受取時刻が、いまのお店の営業時間・イベント終了・注文期限に照らして選べる範囲にあるか（#1427）。
+ * 申請前にお店が営業時間を変えた場合などに、指定し直してもらう。未指定（開始時刻を使う）はここでは見ない。
+ */
+function validatePickupEnd(event: Event, partnerShops: PartnerShop[], reasons: Set<ReservationRequestReasonCode>) {
+  const pickupEnd = event.event_pickup_end_datetime
+  if (pickupEnd == null) {
+    return
+  }
+  const shop = partnerShops.find((s) => s.shop_id === event.shop_id)
+  if (shop == null) {
+    return
+  }
+  if (!isEventPickupEndSelectable(pickupEnd, event, shop)) {
+    reasons.add('PICKUP_END_OUT_OF_RANGE')
   }
 }
 
