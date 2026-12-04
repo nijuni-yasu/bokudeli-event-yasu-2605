@@ -10,8 +10,9 @@ vi.mock('firebase/auth', () => ({
   getRedirectResult: vi.fn(),
 }))
 
+import { FirebaseError } from 'firebase/app'
 import { getRedirectResult } from 'firebase/auth'
-import { linkByProviderService } from './providerService.js'
+import { credentialFromError, linkByProviderService } from './providerService.js'
 import {
   clearLinkageCompletedToast,
   clearPendingLinkRequest,
@@ -22,6 +23,7 @@ import {
   peekPendingLinkRequest,
   reserveLinkageCompletedToast,
   resolveLinkageCompletedProviderId,
+  signInWithPendingProviderLink,
   startPendingProviderLink,
 } from './redirect.js'
 
@@ -288,5 +290,83 @@ describe('handleRedirect', () => {
 
     expect(sessionStorageMock.getItem(PENDING_LINK_KEY)).toBe('facebook.com')
     expect(sessionStorageMock.getItem(LINKAGE_COMPLETED_TOAST_KEY)).toBeNull()
+  })
+})
+
+describe('signInWithPendingProviderLink', () => {
+  const sessionStorageMock = createSessionStorageMock()
+  const user = { uid: 'user-1' } as import('firebase/auth').User
+  const signInCredential = {
+    providerId: 'google.com',
+    operationType: 'signIn',
+    user,
+  } as import('firebase/auth').UserCredential
+
+  beforeEach(() => {
+    sessionStorageMock.clear()
+    vi.stubGlobal('sessionStorage', sessionStorageMock)
+    vi.mocked(linkByProviderService).mockReset()
+    vi.mocked(credentialFromError).mockReset()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('signIn は await を挟まず同期的に呼ぶ', () => {
+    const signIn = vi.fn(() => Promise.resolve(signInCredential))
+
+    void signInWithPendingProviderLink(signIn)
+
+    expect(signIn).toHaveBeenCalledTimes(1)
+  })
+
+  it('pending が無ければログインの UserCredential をそのまま返す', async () => {
+    await expect(signInWithPendingProviderLink(() => Promise.resolve(signInCredential))).resolves.toBe(signInCredential)
+    expect(linkByProviderService).not.toHaveBeenCalled()
+  })
+
+  it('pending があればログイン後に連携し、連携の UserCredential を返す（handleRedirect と同じ）', async () => {
+    sessionStorageMock.setItem(PENDING_LINK_KEY, 'facebook.com')
+    vi.mocked(linkByProviderService).mockResolvedValue(linkCredential('facebook.com'))
+
+    const result = await signInWithPendingProviderLink(() => Promise.resolve(signInCredential))
+
+    expect(result).toEqual(linkCredential('facebook.com'))
+    expect(linkByProviderService).toHaveBeenCalledWith(user, 'facebook.com')
+    expect(sessionStorageMock.getItem(PENDING_LINK_KEY)).toBeNull()
+    expect(sessionStorageMock.getItem(LINKAGE_COMPLETED_TOAST_KEY)).toBe('facebook.com')
+  })
+
+  it('連携に失敗したら pending を復元し予約トーストを消して throw する', async () => {
+    sessionStorageMock.setItem(PENDING_LINK_KEY, 'facebook.com')
+    vi.mocked(linkByProviderService).mockRejectedValue(new Error('link failed'))
+
+    await expect(signInWithPendingProviderLink(() => Promise.resolve(signInCredential))).rejects.toThrow('link failed')
+
+    expect(sessionStorageMock.getItem(PENDING_LINK_KEY)).toBe('facebook.com')
+    expect(sessionStorageMock.getItem(LINKAGE_COMPLETED_TOAST_KEY)).toBeNull()
+  })
+
+  it('同じメールアドレスの別アカウントがあるとき pending を保存して throw する', async () => {
+    const error = new FirebaseError('auth/account-exists-with-different-credential', 'exists')
+    vi.mocked(credentialFromError).mockReturnValue({
+      providerId: 'twitter.com',
+    } as import('firebase/auth').OAuthCredential)
+
+    await expect(signInWithPendingProviderLink(() => Promise.reject(error))).rejects.toBe(error)
+
+    expect(sessionStorageMock.getItem(PENDING_LINK_KEY)).toBe('twitter.com')
+    expect(linkByProviderService).not.toHaveBeenCalled()
+  })
+
+  it('ポップアップを閉じたときは pending を変更せず throw する', async () => {
+    sessionStorageMock.setItem(PENDING_LINK_KEY, 'facebook.com')
+    const error = new FirebaseError('auth/popup-closed-by-user', 'closed')
+
+    await expect(signInWithPendingProviderLink(() => Promise.reject(error))).rejects.toBe(error)
+
+    expect(sessionStorageMock.getItem(PENDING_LINK_KEY)).toBe('facebook.com')
+    expect(linkByProviderService).not.toHaveBeenCalled()
   })
 })

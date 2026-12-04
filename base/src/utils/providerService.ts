@@ -45,40 +45,76 @@ const getProvider = (providerService: ProviderIdType) => {
   return provider
 }
 
-export const signInByProviderService = async (providerService: ProviderIdType) => {
-  const provider = getProvider(providerService)
+/** 利用者がポップアップを閉じた・別のポップアップで置き換えられたときのエラーコード */
+const POPUP_CANCELLED_ERROR_CODES: readonly string[] = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request']
 
-  if (import.meta.env.DEV) {
-    return await signInWithPopup(getAuth(), provider)
-  } else {
-    return await signInWithRedirect(getAuth(), provider)
+const getErrorCode = (error: unknown): string | null => {
+  if (typeof error !== 'object' || error == null || !('code' in error)) {
+    return null
   }
+  return typeof error.code === 'string' ? error.code : null
 }
+
+/** 利用者がポップアップを閉じたなど、SNS 認証がキャンセルされたときは true */
+export const isPopupCancelledError = (error: unknown): boolean => {
+  const code = getErrorCode(error)
+  return code != null && POPUP_CANCELLED_ERROR_CODES.includes(code)
+}
+
+/** ブラウザがポップアップをブロックしたときは true */
+export const isPopupBlockedError = (error: unknown): boolean => getErrorCode(error) === 'auth/popup-blocked'
 
 /**
+ * ポップアップ方式で認証し、ポップアップがブロックされたときだけリダイレクト方式でやり直す（#1965）。
  *
- * @param user
- * @param providerService
- * @returns
+ * - `openPopup` は await を挟まず同期的に呼び出す（ボタン押下の直後に window.open させ、ブロッカーに止められないため）。
+ *   呼び出し側もボタン押下から本関数までの間に await を挟まないこと。
+ * - 利用者がポップアップを閉じた場合（`auth/popup-closed-by-user` 等）はリダイレクトに切り替えず、そのまま throw する。
+ * - リダイレクトに切り替えた場合はページを離れるため、返る Promise は解決しない。
+ *   戻ってきたあとの処理は `getRedirectResult`（`redirect.ts` の `handleRedirect`）が担う。
  */
-export const linkByProviderService = async (user: User, providerService: ProviderIdType) => {
-  const provider = getProvider(providerService)
-
-  if (import.meta.env.DEV) {
-    return await linkWithPopup(user, provider)
-  } else {
-    return await linkWithRedirect(user, provider)
+export const runPopupWithRedirectFallback = async <T>(
+  openPopup: () => Promise<T>,
+  startRedirect: () => Promise<never>,
+): Promise<T> => {
+  try {
+    return await openPopup()
+  } catch (error: unknown) {
+    if (isPopupBlockedError(error)) {
+      return await startRedirect()
+    }
+    throw error
   }
 }
 
-export const reauthenticateByProviderService = async (user: User, providerService: ProviderIdType) => {
+export const signInByProviderService = (providerService: ProviderIdType): Promise<UserCredential> => {
   const provider = getProvider(providerService)
+  const auth = getAuth()
+  return runPopupWithRedirectFallback(
+    () => signInWithPopup(auth, provider),
+    () => signInWithRedirect(auth, provider),
+  )
+}
 
-  if (import.meta.env.DEV) {
-    return await reauthenticateWithPopup(user, provider)
-  } else {
-    return await reauthenticateWithRedirect(user, provider)
-  }
+/** 既存ユーザーに SNS アカウントを連携する（ポップアップ基本・ブロック時のみリダイレクト） */
+export const linkByProviderService = (user: User, providerService: ProviderIdType): Promise<UserCredential> => {
+  const provider = getProvider(providerService)
+  return runPopupWithRedirectFallback(
+    () => linkWithPopup(user, provider),
+    () => linkWithRedirect(user, provider),
+  )
+}
+
+/** SNS アカウントで再認証する（ポップアップ基本・ブロック時のみリダイレクト） */
+export const reauthenticateByProviderService = (
+  user: User,
+  providerService: ProviderIdType,
+): Promise<UserCredential> => {
+  const provider = getProvider(providerService)
+  return runPopupWithRedirectFallback(
+    () => reauthenticateWithPopup(user, provider),
+    () => reauthenticateWithRedirect(user, provider),
+  )
 }
 
 export const credentialFromError = (error: FirebaseError): OAuthCredential | null => {

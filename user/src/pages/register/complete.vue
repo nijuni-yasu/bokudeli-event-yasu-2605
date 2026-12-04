@@ -4,6 +4,7 @@ import { TwitterAuthProvider } from 'firebase/auth'
 import { useCurrentUserStore } from '@shokujii/base/stores/currentUser.js'
 import { getProfile } from '@/router/utils'
 import { useNotification } from '@shokujii/base/composable/notification'
+import { isPopupCancelledError } from '@shokujii/base/utils/providerService'
 
 const router = useRouter()
 
@@ -33,6 +34,7 @@ const isTwitterLinked = computed(() =>
   currentUserStore.providerData.some((p) => p.providerId === TwitterAuthProvider.PROVIDER_ID),
 )
 
+// ポップアップがブロックされないよう、ボタン押下から連携開始まで await を挟まない（#1965）
 const handleTwitterLink = async () => {
   const snsName = $t(`sns_name['${TwitterAuthProvider.PROVIDER_ID}']`)
   try {
@@ -40,6 +42,10 @@ const handleTwitterLink = async () => {
     await currentUserStore.linkProvider(TwitterAuthProvider.PROVIDER_ID)
     await router.push(getProfile(isNewUser))
   } catch (error) {
+    if (isPopupCancelledError(error)) {
+      notification.show($t('profile.linkage_cancelled', { snsName }), 'info')
+      return
+    }
     console.error(error)
     notification.show($t('profile.linkage_failed', { snsName }), 'error')
   } finally {

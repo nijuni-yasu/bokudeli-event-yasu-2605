@@ -92,9 +92,9 @@ export const resolveLinkageCompletedProviderId = (
 
 /**
  * メール OTP ログイン後に pending SNS 連携を開始する。
- * 本番: linkWithRedirect でページ離脱。復帰後は同一 URL（/pass-code）で handleRedirect が処理する。
- * 開発: linkWithPopup が同期的に UserCredential を返す。
- * 同期失敗時は pending と予約トーストを復元する（linkWithRedirect 成功後はページ離脱のため catch には入らない）。
+ * ポップアップで連携できたときは UserCredential を返す（後処理は呼び出し側）。
+ * ポップアップがブロックされたときは linkWithRedirect でページ離脱し、復帰後は同一 URL（/pass-code）で handleRedirect が処理する。
+ * 失敗時は pending と予約トーストを復元する（linkWithRedirect 成功後はページ離脱のため catch には入らない）。
  */
 export const startPendingProviderLink = async (user: User): Promise<UserCredential | null> => {
   const pendingId = peekPendingLinkRequest()
@@ -112,6 +112,40 @@ export const startPendingProviderLink = async (user: User): Promise<UserCredenti
   }
 }
 
+/** 同じメールアドレスの別アカウントがあるとき、次のログイン後に連携するよう pending を保存する */
+const savePendingLinkRequestFromError = (err: unknown): void => {
+  if (err instanceof FirebaseError && err.code === 'auth/account-exists-with-different-credential') {
+    const _pendingCred = credentialFromError(err)
+    if (_pendingCred != null) {
+      // リンク依頼をセーブしておき次のログイン時に処理する
+      setPendingLinkRequest(_pendingCred.providerId)
+    }
+  }
+}
+
+/** ログイン後、pending の SNS 連携があれば開始する。失敗時は pending と予約トーストを復元して throw する */
+const linkPendingProviderAfterSignIn = async (
+  user: User,
+  userCredential: UserCredential | null,
+  pendingLinkRequestProviderId: string | null,
+): Promise<UserCredential | null> => {
+  if (
+    pendingLinkRequestProviderId == null ||
+    !isProviderIdType(pendingLinkRequestProviderId) ||
+    userCredential?.operationType === 'link'
+  ) {
+    return userCredential
+  }
+  reserveLinkageCompletedToast(pendingLinkRequestProviderId)
+  try {
+    return await linkByProviderService(user, pendingLinkRequestProviderId)
+  } catch (err: unknown) {
+    setPendingLinkRequest(pendingLinkRequestProviderId)
+    clearLinkageCompletedToast()
+    throw err
+  }
+}
+
 export const handleRedirect = async (user: User | null) => {
   // 未ログイン時は pending を保持する（/pass-code リロード後の OTP 自動連携で必要）
   let pendingLinkRequestProviderId: string | null = null
@@ -124,34 +158,34 @@ export const handleRedirect = async (user: User | null) => {
   try {
     userCredential = await getRedirectResult(getAuth())
   } catch (err: unknown) {
-    if (err instanceof FirebaseError && err.code === 'auth/account-exists-with-different-credential') {
-      const _pendingCred = credentialFromError(err)
-      if (_pendingCred != null) {
-        // リンク依頼をセーブしておき次のログイン時に処理する
-        setPendingLinkRequest(_pendingCred.providerId)
-      }
-    }
+    savePendingLinkRequestFromError(err)
     throw err
   }
-  if (user != null) {
-    if (
-      pendingLinkRequestProviderId != null &&
-      isProviderIdType(pendingLinkRequestProviderId) &&
-      userCredential?.operationType !== 'link'
-    ) {
-      reserveLinkageCompletedToast(pendingLinkRequestProviderId)
-      try {
-        userCredential = await linkByProviderService(user, pendingLinkRequestProviderId)
-      } catch (err: unknown) {
-        setPendingLinkRequest(pendingLinkRequestProviderId)
-        clearLinkageCompletedToast()
-        throw err
-      }
-    }
-    return userCredential
-  } else {
+  if (user == null) {
     return null
   }
+  return await linkPendingProviderAfterSignIn(user, userCredential, pendingLinkRequestProviderId)
+}
+
+/**
+ * SNS ログイン（ポップアップ）を行い、リダイレクト復帰時の handleRedirect と同じ後処理をする（#1965）。
+ * - 同じメールアドレスの別アカウントがあるときは pending を保存して throw する
+ * - pending の SNS 連携があればログイン後に連携し、連携の UserCredential を返す
+ *
+ * `signIn` は await を挟まず同期的に呼ぶ（ポップアップがブロックされないようにするため）。
+ */
+export const signInWithPendingProviderLink = async (signIn: () => Promise<UserCredential>): Promise<UserCredential> => {
+  let userCredential: UserCredential
+  try {
+    userCredential = await signIn()
+  } catch (err: unknown) {
+    savePendingLinkRequestFromError(err)
+    throw err
+  }
+  const pendingLinkRequestProviderId = getPendingLinkRequest()
+  clearPendingLinkRequest()
+  const linked = await linkPendingProviderAfterSignIn(userCredential.user, userCredential, pendingLinkRequestProviderId)
+  return linked ?? userCredential
 }
 
 export const setRedirectPath = (path: string) => {

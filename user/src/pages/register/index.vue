@@ -3,8 +3,7 @@ import { requestEmailLogin, requestEmailRegistration } from '@shokujii/base/apis
 import ConfirmDialog from '@shokujii/base/components/ConfirmDialog.vue'
 import { useNotification } from '@shokujii/base/composable/notification'
 import { useValidators } from '@shokujii/base/composable/validators.js'
-import { setLastLoginProvider } from '@shokujii/base/utils/lastLoginProvider.js'
-import { signInByProviderService, type ProviderIdType } from '@shokujii/base/utils/providerService.js'
+import { type ProviderIdType } from '@shokujii/base/utils/providerService.js'
 import GoogleIcon from '@shokujii/base/icons/google.vue'
 import FacebookIcon from '@shokujii/base/icons/facebook.vue'
 import XIcon from '@shokujii/base/icons/x'
@@ -12,12 +11,15 @@ import AuthEntryLayout from '@/components/auth/AuthEntryLayout.vue'
 import { getPassCode } from '@/router/utils'
 import { isAlreadyRegisteredEmailError } from '@/utils/emailAuthError'
 import { getLinkRequestDialogParams, parseLoginQueryPids, runLoginPageMountAutoLinkage } from '@/utils/loginAutoLinkage'
+import { startSnsAuthEntry } from '@/utils/snsAuthEntry'
+import { useNavigateAfterSnsAuth } from '@/utils/useNavigateAfterSnsAuth'
 
 const route = useRoute()
 const router = useRouter()
 const notification = useNotification()
 const { t: $t } = useI18n()
 const { requiredValidator, emailValidator } = useValidators()
+const navigateAfterSnsAuth = useNavigateAfterSnsAuth()
 
 const isLoading = ref<ProviderIdType | 'custom' | null>(null)
 const isValid = ref(false)
@@ -52,10 +54,14 @@ const handleRegister = async (providerId: ProviderIdType | 'custom', emailInput?
       })
       await router.push(getPassCode(emailInput, 'register'))
     } else {
-      await signInByProviderService(providerId)
-      // ここに来るのはポップアップ認証（デバッグ用）成功時のみ。既存アカウントも通常ログインする。
-      setLastLoginProvider(providerId)
-      window.location.href = '/register/complete'
+      // ポップアップがブロックされないよう、ボタン押下からここまで await を挟まない（#1965）
+      // 既存アカウントも通常ログインする（後処理はリダイレクト復帰時と同じ）
+      const result = await startSnsAuthEntry('/register', route.query, providerId)
+      if (result.status === 'cancelled') {
+        notification.show($t('register.register_cancelled'), 'info')
+        return
+      }
+      await navigateAfterSnsAuth(result.navigation)
     }
   } catch (error) {
     console.error(error)

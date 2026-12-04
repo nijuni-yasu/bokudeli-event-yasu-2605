@@ -10,7 +10,7 @@ import type { VForm } from 'vuetify/components'
 import { mdiUpload } from '@mdi/js'
 import ConfirmDialog from '@shokujii/base/components/ConfirmDialog.vue'
 import { useNotification } from '@shokujii/base/composable/notification'
-import { type ProviderIdType } from '@shokujii/base/utils/providerService'
+import { isPopupCancelledError, type ProviderIdType } from '@shokujii/base/utils/providerService'
 import { User } from '@shokujii/common/schemas/User.js'
 import { getRedirectPath } from '@shokujii/base/utils/redirect'
 import { getPassCode } from '@/router/utils'
@@ -231,6 +231,7 @@ const emailSubmit = async () => {
   }
 }
 
+// ポップアップがブロックされないよう、ボタン押下から連携開始まで await を挟まない（#1965）
 const handleProviderLink = async (providerId: ProviderIdType) => {
   const snsName = $t(`sns_name['${providerId}']`)
   try {
@@ -240,7 +241,9 @@ const handleProviderLink = async (providerId: ProviderIdType) => {
       notification.show($t('profile.linkage_completed', { snsName }), 'success')
     }
   } catch (error) {
-    if (error instanceof FirebaseError) {
+    if (isPopupCancelledError(error)) {
+      notification.show($t('profile.linkage_cancelled', { snsName }), 'info')
+    } else if (error instanceof FirebaseError) {
       if (error.code === 'auth/credential-already-in-use') {
         notification.show($t('user.exists_credential', { snsName }), 'error')
       } else if (error.code === 'auth/email-already-in-use') {
