@@ -153,33 +153,76 @@ export const stripeWebhook = onRequest(
       return
     }
 
-    if (event.type === 'checkout.session.async_payment_failed') {
-      await handleAsyncPaymentFailed({ session, eventId, communityId, userId, orderIds })
-      res.status(200).json({ received: true })
-      return
-    }
+    try {
+      if (event.type === 'checkout.session.async_payment_failed') {
+        await handleAsyncPaymentFailed({ session, eventId, communityId, userId, orderIds })
+        res.status(200).json({ received: true })
+        return
+      }
 
-    // checkout.session.completed の unpaid (PayPay 遅延決済の初回イベント) は processing に遷移
-    if (event.type === 'checkout.session.completed' && session.payment_status === 'unpaid') {
-      await handleAsyncPaymentPending({ session, eventId, communityId, userId, orderIds })
-      res.status(200).json({ received: true })
-      return
-    }
+      // checkout.session.completed の unpaid (PayPay 遅延決済の初回イベント) は processing に遷移
+      if (event.type === 'checkout.session.completed' && session.payment_status === 'unpaid') {
+        await handleAsyncPaymentPending({ session, eventId, communityId, userId, orderIds })
+        res.status(200).json({ received: true })
+        return
+      }
 
-    // checkout.session.completed (paid / no_payment_required) と async_payment_succeeded は確定フロー
-    await handleOrderConfirmation({
-      stripe,
-      session,
-      event,
-      eventId,
-      communityId,
-      userId,
-      orderIds,
-      formAttemptId,
-      res,
-    })
+      // checkout.session.completed (paid / no_payment_required) と async_payment_succeeded は確定フロー
+      await handleOrderConfirmation({
+        stripe,
+        session,
+        event,
+        eventId,
+        communityId,
+        userId,
+        orderIds,
+        formAttemptId,
+        res,
+      })
+    } catch (error) {
+      // 未処理例外の原因を Stripe の配信履歴・Firestore と突き合わせられるよう、識別子と例外内容を 1 行に残す（#1968）。
+      // 一時障害は Stripe の再送で回復させるため、応答は従来どおり 500 のままにする。
+      logger.error('Webhook processing failed with unhandled error', {
+        ...describeUnhandledError(error),
+        stripeEventId: event.id,
+        type: event.type,
+        sessionId: session.id,
+        paymentStatus: session.payment_status,
+        paymentIntent: getPaymentIntentId(session),
+        eventId,
+        communityId,
+        userId,
+        orderCount: orderIds.length,
+      })
+      if (!res.headersSent) {
+        res.status(500).send('Internal Server Error')
+      }
+    }
   },
 )
+
+/**
+ * logger に Error をそのまま渡すと message / stack が JSON 化されず消えるため、調査に要る項目を取り出す。
+ * code は Firestore（gRPC ステータス）や Stripe SDK の例外で原因の切り分けに使う。
+ */
+function describeUnhandledError(error: unknown): {
+  errorName?: string
+  errorMessage: string
+  errorCode?: string | number
+  errorStack?: string
+} {
+  if (!(error instanceof Error)) {
+    return { errorMessage: String(error) }
+  }
+  const code =
+    'code' in error && (typeof error.code === 'string' || typeof error.code === 'number') ? error.code : undefined
+  return {
+    errorName: error.name,
+    errorMessage: error.message,
+    ...(code != null ? { errorCode: code } : {}),
+    errorStack: error.stack,
+  }
+}
 
 type HandlerArgs = {
   session: Stripe.Checkout.Session
