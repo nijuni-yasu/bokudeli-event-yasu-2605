@@ -4,6 +4,7 @@ import { functions } from '@shokujii/base/firebase'
 import { httpsCallable } from 'firebase/functions'
 import { useCurrentUserStore } from '@shokujii/base/stores/currentUser.js'
 import type { CommunityContactRequest } from '@shokujii/common/apis/communityContact.js'
+import { getUserPath, getUrlFromPath } from '@/router/utils'
 import { mdiEmail } from '@mdi/js'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -32,17 +33,38 @@ const { user: currentUser, personalInformation: currentUserPersonalInformation }
 
 const replyTo = computed(() => currentUserPersonalInformation.value?.user_email ?? '')
 
+/**
+ * #2441 より前の Functions が必須にしていた項目。新しい Functions はこれらを読まず、ログインユーザーから解決する。
+ * Hosting が Functions より先に公開されても問い合わせが失敗しないよう、移行期間だけ送る。
+ * v2.18 の Functions が本番に出たあと、v2.19 で削除する。
+ */
+type LegacyCommunityContactFields = {
+  community_name: string
+  user_id: string
+  user_name: string
+  user_email: string
+  user_profile_url: string
+}
+
 const onFormSubmit = async () => {
   state.isSending = true
   try {
     if (currentUser.value != null && props.communityId != null) {
       // 送信者の名前・メールアドレス・プロフィール URL はサーバーがログインユーザーから解決する（#2441）
-      const communityContact = httpsCallable<CommunityContactRequest>(functions, 'communityContact')
+      const communityContact = httpsCallable<CommunityContactRequest & LegacyCommunityContactFields>(
+        functions,
+        'communityContact',
+      )
       try {
         await communityContact({
           community_id: props.communityId,
           mail_title: state.mailTitle,
           mail_message: state.mailMessage,
+          community_name: props.communityName ?? '',
+          user_id: currentUser.value.id,
+          user_name: currentUser.value.user_name,
+          user_email: currentUserPersonalInformation.value?.user_email ?? '',
+          user_profile_url: getUrlFromPath(getUserPath(currentUser.value.id)),
         })
         window.alert('送信完了しました')
         return
