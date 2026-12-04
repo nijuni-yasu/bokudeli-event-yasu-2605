@@ -283,14 +283,20 @@ service cloud.firestore {
             function communityEnterpriseIdUnchanged() {
                 return docEnterpriseId(request.resource.data) == docEnterpriseId(resource.data);
             }
+            // 運営承認（is_approved）は support だけが変更できる（#2452）。
+            // 作成時の true は #1341 の運用（規約違反時に運営が false にする）のため許可したまま
+            function communityIsApprovedUnchanged() {
+                return request.resource.data.get('is_approved', null) == resource.data.get('is_approved', null);
+            }
             // サポートアカウントは運営管理画面（support）でテナント横断の一覧を表示するため read 可
             allow read: if docEnterpriseId(resource.data) == null
                         || isSameEnterprise(resource.data)
                         || isSupport();
             // コミュニティはログインユーザーなら申請可能（enterprise_id は canCreateCommunity で検証）
             allow create: if canCreateCommunity()
-            // コミュマネ or サポートアカウントであれば、運営マネージャーから店舗の開店設定と承認設定を変更できる
-            allow update: if (isSupport() || isManager()) && communityEnterpriseIdUnchanged()
+            // コミュマネ or サポートアカウントはコミュニティを更新できる。運営承認（is_approved）の変更は support だけ
+            allow update: if (isSupport() || (isManager() && communityIsApprovedUnchanged()))
+                        && communityEnterpriseIdUnchanged()
             match /events/{event} {
                 allow read: if docEnterpriseId(resource.data) == null
                             || isSameEnterprise(resource.data)

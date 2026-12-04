@@ -59,7 +59,6 @@ export const {
   slackbot,
   slackEventNotification,
   slackOrderNotification,
-  broadcast_event_message_request,
   line_event_information,
   createEnterprise,
   getEnterpriseByDomain,

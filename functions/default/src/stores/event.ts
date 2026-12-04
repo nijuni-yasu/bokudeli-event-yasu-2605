@@ -257,6 +257,49 @@ export const getEvent = async (eventId: string, transaction?: Transaction): Prom
   return eventData.empty ? undefined : eventData.docs[0].data()
 }
 
+/** getPathConsistentEventsById の 1 ページの件数 */
+export const PATH_CONSISTENT_EVENT_PAGE_SIZE = 100
+
+/**
+ * event_id で検索した候補のうち、文書のパスと保存値が一致するイベントだけを返す（#2440）。
+ *
+ * event_id・community_id・partner_id はコミュニティの管理者が書ける値である。
+ * 別コミュニティのイベントを名乗る文書で権限判定や注文取得を迂回されないよう、
+ * communities/{community_id}/events/{event_id} のパスにある文書だけを候補にする。
+ * 同じ ID の文書が複数のコミュニティにありうるため、権限判定は呼び出し側で候補ごとに行う。
+ *
+ * 管理者は同じ event_id を持つ別 ID の文書をいくつでも作れる。件数で打ち切ると本物が候補から漏れるため、
+ * ページングで全件を見る（PR 2522 RC-3）。
+ */
+export const getPathConsistentEventsById = async (eventId: string): Promise<ShokujiiEvent[]> => {
+  const db = getFirestore()
+  const baseQuery = db
+    .collectionGroup('events')
+    .where('event_id', '==', eventId)
+    .withConverter(new ShokujiiEventConverter())
+  const events: ShokujiiEvent[] = []
+  let lastDoc: QueryDocumentSnapshot<ShokujiiEvent> | undefined
+  for (;;) {
+    const pageQuery = lastDoc == null ? baseQuery : baseQuery.startAfter(lastDoc)
+    const snapshot = await pageQuery.limit(PATH_CONSISTENT_EVENT_PAGE_SIZE).get()
+    for (const doc of snapshot.docs) {
+      const communityRef = doc.ref.parent.parent
+      if (
+        doc.id === eventId &&
+        communityRef != null &&
+        communityRef.parent.id === 'communities' &&
+        communityRef.id === doc.data().community_id
+      ) {
+        events.push(doc.data())
+      }
+    }
+    if (snapshot.docs.length < PATH_CONSISTENT_EVENT_PAGE_SIZE) {
+      return events
+    }
+    lastDoc = snapshot.docs[snapshot.docs.length - 1]
+  }
+}
+
 /**
  * communities/{communityId}/events/{eventId} を直接参照して取得する。
  *

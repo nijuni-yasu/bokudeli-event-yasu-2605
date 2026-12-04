@@ -142,11 +142,13 @@ import { getPassCodeRefsByUserId, getPassCodeRefsByUserEmail } from './stores/pa
 import { anonymizeUser, anonymizeUserPersonalInformation, getUserPersonalInformation } from './stores/user.js'
 import { deleteUserAccount } from './deleteUserAccount.js'
 
-type DeleteUserAccountHandler = (req: { auth?: { uid: string } }) => Promise<{ success: true }>
+type DeleteUserAccountHandler = (req: {
+  auth?: { uid: string; token: Record<string, unknown> }
+}) => Promise<{ success: true }>
 
-const callDeleteUserAccount = (uid: string | undefined) =>
+const callDeleteUserAccount = (uid: string | undefined, token: Record<string, unknown> = {}) =>
   (deleteUserAccount as unknown as DeleteUserAccountHandler)({
-    auth: uid == null ? undefined : { uid },
+    auth: uid == null ? undefined : { uid, token },
   })
 
 beforeEach(() => {
@@ -188,6 +190,28 @@ beforeEach(() => {
 describe('deleteUserAccount', () => {
   it('未認証のとき unauthenticated', async () => {
     await expect(callDeleteUserAccount(undefined)).rejects.toMatchObject({ code: 'unauthenticated' })
+  })
+
+  it.each([
+    ['enterprise_id claim', { enterprise_id: 'ent-1', user_type: 'enterprise', firebase: { tenant: 'tenant-1' } }],
+    ['enterprise_id claim のみ', { enterprise_id: 'ent-1' }],
+    ['user_type claim のみ', { user_type: 'enterprise' }],
+    ['Identity Platform の tenant のみ', { firebase: { tenant: 'tenant-1' } }],
+  ])('エンタープライズ従業員（%s）は permission-denied で何も削除しない（#2451）', async (_label, token) => {
+    await expect(callDeleteUserAccount('employee-1', token)).rejects.toMatchObject({ code: 'permission-denied' })
+
+    expect(runTransactionMock).not.toHaveBeenCalled()
+    expect(anonymizeUser).not.toHaveBeenCalled()
+    expect(anonymizeUserPersonalInformation).not.toHaveBeenCalled()
+    expect(listChatMembershipsForUserMock).not.toHaveBeenCalled()
+    expect(deleteUserMock).not.toHaveBeenCalled()
+  })
+
+  it('PF ユーザー（tenant なし・enterprise claim なし）は従来どおり削除できる', async () => {
+    const result = await callDeleteUserAccount('userB', { firebase: { sign_in_provider: 'google.com' } })
+
+    expect(result).toEqual({ success: true })
+    expect(deleteUserMock).toHaveBeenCalledWith('userB')
   })
 
   it('成功後に友人相手 uid へ recountUserProfileCountsForUsers を呼ぶ（RC-50）', async () => {

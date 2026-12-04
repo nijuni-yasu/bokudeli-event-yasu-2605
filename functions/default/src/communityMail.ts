@@ -1,6 +1,6 @@
-import { z } from 'zod'
 import { onDocumentCreated } from 'firebase-functions/v2/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
+import { communityContactRequestSchema, type CommunityContactRequest } from '@shokujii/common/apis/communityContact.js'
 import { DEFAULT_FROM, SUPPORT_MAIL, getCommunityManagerEmailSet } from './utils/mail.js'
 import * as sgMail from './utils/sendgrid.js'
 import {
@@ -8,6 +8,7 @@ import {
   getCommunityUrlForCommunity,
   getManageCommunityUrl,
   getManageCommunityUrlForCommunity,
+  getUserUrlForCommunity,
 } from './utils/urls.js'
 import { ShokujiiCommunity, getCommunity } from './stores/community.js'
 import { isEnterpriseCommunity } from './utils/enterpriseMail.js'
@@ -20,20 +21,6 @@ const COMMUNITY_ADD_ID = 'd-d116c6b010214d2b92a2421411a508d2'
 const COMMUNITY_CONTACT_ID = 'd-940c5bd81040475e8c9522c80e361433'
 const COMMUNITY_MANAGER_ADDED_TEMPLATE_ID = 'd-2a1283b5d17040dfb3805d6b4a0f922e'
 const COMMUNITY_MANAGER_REMOVED_TEMPLATE_ID = 'd-019c40ece2e344ff9b4f6edb19dc7167'
-
-// See: CommunityContactDialog.vue
-const CommunityContactRequestSchema = z.object({
-  community_id: z.string(),
-  community_name: z.string(),
-  mail_title: z.string(),
-  mail_message: z.string(),
-  user_id: z.string(),
-  user_name: z.string(),
-  user_email: z.string(),
-  user_profile_url: z.string(),
-})
-
-type CommunityContactRequest = z.infer<typeof CommunityContactRequestSchema>
 
 /**
  * 対象メールアドレスリストを取得（マネージャーがいない場合はサポートメール）
@@ -135,8 +122,13 @@ export async function sendCommunityManagerRoleChangeMails(params: {
   }
 }
 
+/**
+ * コミュニティ問い合わせメールをマネージャーとサポートへ送る。
+ * 送信者の名前・メールアドレス・プロフィール URL は senderUserId のユーザーから解決し、リクエストの値は使わない（#2441）。
+ */
 async function sendCommunityContactMailToOrganizers(
   templateId: string,
+  senderUserId: string,
   data: CommunityContactRequest,
 ): Promise<void[]> {
   const community = await getCommunity(data.community_id)
@@ -147,9 +139,22 @@ async function sendCommunityContactMailToOrganizers(
   if (community_url == null && isEnterpriseCommunity(community)) {
     throw new HttpsError('failed-precondition', 'enterprise host is not configured')
   }
+  const sender = await getUser(senderUserId, true)
+  if (sender == null || sender.is_deleted) {
+    throw new HttpsError('failed-precondition', 'Sender user not found.')
+  }
+  const user_email = sender.user_email.trim()
+  const user_profile_url = (await getUserUrlForCommunity(community, senderUserId)) ?? ''
   const emails = await getEmailList(data.community_id)
   const dynamicTemplateData = {
-    ...data,
+    community_id: community.id,
+    community_name: community.community_name,
+    mail_title: data.mail_title,
+    mail_message: data.mail_message,
+    user_id: senderUserId,
+    user_name: sender.user_name,
+    user_email,
+    user_profile_url,
     community_url: community_url ?? '',
   }
   if (!emails.includes(SUPPORT_MAIL)) {
@@ -160,11 +165,10 @@ async function sendCommunityContactMailToOrganizers(
       await sgMail.send({
         to,
         from: DEFAULT_FROM,
-        replyTo: data.user_email,
+        replyTo: user_email !== '' ? user_email : undefined,
         templateId,
         dynamicTemplateData,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      } as any)
+      })
     }),
   )
 }
@@ -192,14 +196,14 @@ export const communityContact = onCall(
     secrets: ['SENDGRID_API_KEY'],
   },
   async (request) => {
-    if (request.auth) {
-      const communityContactRequest = CommunityContactRequestSchema.parse(request.data) as CommunityContactRequest
-      return sendCommunityContactMailToOrganizers(COMMUNITY_CONTACT_ID, communityContactRequest)
-    } else {
-      // console.log('community_contact Auth Error')
-      // console.log(request.data)
-      // console.log(request.auth)
+    const uid = request.auth?.uid
+    if (uid == null) {
       throw new HttpsError('permission-denied', 'community_contact Auth Error')
     }
+    const parsed = communityContactRequestSchema.safeParse(request.data)
+    if (!parsed.success) {
+      throw new HttpsError('invalid-argument', 'Invalid request.')
+    }
+    return sendCommunityContactMailToOrganizers(COMMUNITY_CONTACT_ID, uid, parsed.data)
   },
 )
