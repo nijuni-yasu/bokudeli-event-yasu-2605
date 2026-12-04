@@ -51,7 +51,11 @@
 - **メソッド**: `GET`（現状踏襲）。
 - **パス**: `eventId` をパスから取得（`functions/default/src/eventBillInvoice.ts` と同様の `req.path.split('/')` パターン）。
 - **認証**: `Authorization: JWT <idToken>`（現状踏襲）。
-- **認可**: **案 A で確定** — **JWT の正当性のみ**（Firebase ID トークンの検証）。**`partner_id` との照合やロールチェックは行わない**（legacy と同じ前提）。※クライアント側では `admin/src/pages/order/[eventId].vue` で `event.partner_id` を確認しているが、HTTP 関数側では追加しない。
+- **認可**: 当初は案 A（JWT の正当性のみ。`partner_id` やロールを照合しない）で実装した。2026-10-10 のセキュリティ診断 S-6 を受け、[#2440](https://github.com/nijuniinc/bokudeli-event-new/issues/2440) で次に改めた。
+  - 取得できるのは、イベントの店舗（`event.partner_id` が呼び出しユーザー）、そのコミュニティのマネージャー、support だけ。それ以外のログインユーザーは **403**
+  - enterprise コミュニティのマネージャーは、トークンの `enterprise_id` と tenant が一致し、`EnterpriseMember` が有効なときだけ取得できる（Rules の `isSameEnterprise` と同じ境界）
+  - `Authorization` が無い・ID トークンを検証できないときは **401**
+  - 判定は `functions/default/src/utils/eventPdfAccess.ts` の `canAccessEventPdf`（チラシ `flyer` と共通。チラシは店舗を許可しない）
 - **CORS**: legacy は `defineList('CORS')`、default の他 HTTP では `process.env.CORS` を JSON パースしている例がある。**どちらに揃えるか**はデプロイ環境と合わせて決定。
 - **リソース**: 画像処理と Adobe API があるため **timeout 延長**・**メモリ増**（legacy は `1GiB`）を検討。
 
