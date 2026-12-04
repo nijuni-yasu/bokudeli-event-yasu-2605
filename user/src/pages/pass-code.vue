@@ -40,6 +40,7 @@ import {
   runPassCodePostOtpLinkPreCheck,
 } from '@/utils/passCodeAutoLinkage'
 import { verificationRunIdForRequest } from '@/utils/verificationRunId'
+import { useNavigateAfterSnsAuth } from '@/utils/useNavigateAfterSnsAuth'
 
 const router = useRouter()
 const route = useRoute()
@@ -48,6 +49,7 @@ const { t: $t } = useI18n()
 const notification = useNotification()
 
 const currentUserStore = useCurrentUserStore()
+const navigateAfterSnsAuth = useNavigateAfterSnsAuth()
 
 const isLoading = ref(false)
 const isValid = ref(false)
@@ -175,8 +177,8 @@ const completePendingLinkAfterEmailLogin = async (): Promise<'linked' | 'skipped
       }),
       'success',
     )
-    const redirectPath = getRedirectPath() ?? '/'
-    await router.push(redirectPath)
+    // 同じレイアウトのまま遷移しても予約トーストを表示する（ポップアップ連携ではページを再読み込みしないため）
+    await navigateAfterSnsAuth(getRedirectPath() ?? '/')
     return 'linked'
   } catch (error: unknown) {
     clearPendingLinkRequest()

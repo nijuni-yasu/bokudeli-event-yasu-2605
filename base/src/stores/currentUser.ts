@@ -206,6 +206,15 @@ export const useCurrentUserStore = defineStore('currentUser', () => {
     await signInWithCustomToken(getAuth(), response.data.token)
   }
 
+  /**
+   * Firebase Auth の現在ユーザーから providerData を同期する。
+   * SNS 連携（link）は同じ UID のため onAuthStateChanged が発火せず、ポップアップ連携後は自動で更新されない（#1965）。
+   */
+  const refreshProviderData = (): void => {
+    const currentUser = getAuth().currentUser
+    providerData.value = currentUser != null ? [...currentUser.providerData] : []
+  }
+
   const linkProvider = async (providerId: ProviderIdType): Promise<boolean> => {
     const currentUser = getAuth().currentUser
     if (currentUser == null) {
@@ -215,6 +224,7 @@ export const useCurrentUserStore = defineStore('currentUser', () => {
       return false
     }
     const userCredential = await linkByProviderService(currentUser, providerId)
+    refreshProviderData()
     await updateProfileFromProviders(userCredential)
     return true
   }
@@ -266,6 +276,7 @@ export const useCurrentUserStore = defineStore('currentUser', () => {
     requestEmailChange,
     confirmEmailChange,
     linkProvider,
+    refreshProviderData,
     reauthenticateProvider,
     unlinkProvider,
     signOut,
