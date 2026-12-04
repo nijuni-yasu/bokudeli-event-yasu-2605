@@ -1,5 +1,6 @@
 import { DEFAULT_FROM, SUPPORT_MAIL, getCommunityEmailsForEvent, getOrganizerReplyTo } from './utils/mail.js'
 import { createModuleLogger } from './utils/logger.js'
+import { formatPickupDeliveryDateForMail } from './utils/pickupMail.js'
 import * as sgMail from './utils/sendgrid.js'
 import { getEventUrl, getPartnerOrderUrl, getManageEventMemberUrl } from './utils/urls.js'
 import { createOrdersForOrderDeadline, type OrderData } from './utils/order.js'
@@ -21,9 +22,6 @@ const logger = createModuleLogger('orderRemindMail')
 // テンプレートID
 const APPLYING_ORDER_TEMPLATE_ID = 'd-6e4b246cc4ef418993a1304b45b48d7b'
 const ORDER_REMIND_FOR_ORGANIZER_TEMPLATE_ID = 'd-89612eeb2f1f42a98c92b543b870616c'
-
-// 定数
-const DELIVERY_DURATION = 30 // minutes
 
 // 型定義
 interface TemplateDataForApplyingOrder {
@@ -79,8 +77,7 @@ async function createTemplateDataForApplyingOrder(
   const [order_count, order_total_price, orders] = await createOrdersForOrderDeadline(event)
   const event_start_datetime = event.event_start_datetime
   const date = convertToDateWeekdayShort(event_start_datetime)
-  const deliveryDuration = convertToDuration(event_start_datetime - DELIVERY_DURATION * 60 * 1000, event_start_datetime)
-  const delivery_date = `${deliveryDuration} （※${DELIVERY_DURATION}分の配達時間をいただいています）`
+  const delivery_date = formatPickupDeliveryDateForMail(event)
   const event_deadline_datetime = convertToDatetimeWeekdayShort(event.event_deadline_datetime)
 
   return {
