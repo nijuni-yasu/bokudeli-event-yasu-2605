@@ -3,12 +3,12 @@ import { pipeline } from 'stream/promises'
 import axios from 'axios'
 import QRCode from 'qrcode'
 import sharp, { type Region, type ResizeOptions } from 'sharp'
-import { getAuth } from 'firebase-admin/auth'
-import { onRequest, HttpsError } from 'firebase-functions/https'
+import { onRequest } from 'firebase-functions/https'
 import { convertHtmlToPlaneText } from '@shokujii/common/utils/converter.js'
 import { getEventCoverStoragePath } from '@shokujii/common/utils/storagePaths.js'
 import { getEvent } from './stores/event.js'
 import { PdfGenerator } from './utils/PdfGenerator.js'
+import { canAccessEventPdf, verifyJwtAuthorization } from './utils/eventPdfAccess.js'
 import { createModuleLogger } from './utils/logger.js'
 import { getEventUrl, convertStoragePathToURL } from './utils/urls.js'
 
@@ -143,13 +143,11 @@ export const flyer = onRequest(
     secrets: ['PDF_SERVICES_CLIENT_ID', 'PDF_SERVICES_CLIENT_SECRET'],
   },
   async (req, res) => {
-    const authHeader = req.headers.authorization ?? ''
-    if (!authHeader.startsWith('JWT ')) {
-      throw new HttpsError('unauthenticated', 'JWT token is required')
+    const decodedToken = await verifyJwtAuthorization(req)
+    if (decodedToken == null) {
+      res.status(401).send('Unauthorized')
+      return
     }
-
-    const idToken = authHeader.split('JWT ')[1]!
-    const decodedToken = await getAuth().verifyIdToken(idToken)
 
     const [, eventId] = req.path.split('/')
     if (!eventId) {
@@ -164,6 +162,13 @@ export const flyer = onRequest(
     const event = await getEvent(eventId)
     if (event == null) {
       res.status(404).send('Event not found')
+      return
+    }
+
+    // チラシはコミュニティのマネージャーと support だけが取得できる。公開イベントでも管理画面の外には出さない（#2440）
+    if (!(await canAccessEventPdf(decodedToken, event, { allowPartner: false }))) {
+      logger.warn('flyer forbidden', { uid: decodedToken.uid, eventId })
+      res.status(403).send('Forbidden')
       return
     }
 
