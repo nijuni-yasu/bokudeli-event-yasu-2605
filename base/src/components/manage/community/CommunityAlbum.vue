@@ -29,8 +29,7 @@ const thumbUrls = computed(() => {
   if (cid == null) return new Map<string, string>()
   return new Map(
     items.value.map((item) => {
-      const base = convertStoragePathToURL(getCommunityAlbumItemStoragePath(cid, item.id))
-      return [item.id, `${base}&t=${item.updated_at}`]
+      return [item.id, convertStoragePathToURL(getCommunityAlbumItemStoragePath(cid, item.id), item.updated_at)]
     }),
   )
 })

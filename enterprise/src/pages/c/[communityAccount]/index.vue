@@ -111,7 +111,7 @@ const albumSlides = computed(() => {
   const cid = communityStore.community?.community_id
   if (cid == null) return []
   return (communityStore.albumItems ?? []).map((item) => ({
-    src: convertStoragePathToURL(getCommunityAlbumItemStoragePath(cid, item.id)),
+    src: convertStoragePathToURL(getCommunityAlbumItemStoragePath(cid, item.id), item.updated_at),
     title: item.album_caption,
   }))
 })
