@@ -587,7 +587,7 @@ export default {
       '※お店は {window} の間に商品をお届けします。受取時刻を変えたい場合は、届け終わりの時刻を15分刻みで選べます。',
     pick_up_time_hint_specified:
       '※お店は {window} の間に商品をお届けします。この受取時刻はお店にも伝わります。開催日時やお店を変えると指定は取り消されます。',
-    pick_up_time_hint_fixed: '※お店が承認した受取時刻です。予約申請後は変更できません。',
+    pick_up_time_hint_fixed: '※予約申請後は受取時刻を変更できません。',
     notice_title: '店舗への連絡事項',
     organizer_name: '担当者 氏名',
     organizer_company: '会社名/団体名',
