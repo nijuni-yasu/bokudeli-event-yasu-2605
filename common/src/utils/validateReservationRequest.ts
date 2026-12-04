@@ -8,6 +8,7 @@ import { isValidEmail, isValidPhone } from './contactFormat.js'
 import { isEventPickupEndSelectable, isPickupWindowInShopTime } from './eventPickup.js'
 import { EventLocationLatLng, isPartnerShopIdInDeliveryRange } from './partnerShopDeliverable.js'
 import { getReservationLeadTimeMinMillis } from './reservationLeadTime.js'
+import { computeShopDeadlineMillis, isOrganizerDeadlineSelectable } from './eventShopDeadline.js'
 
 /**
  * 予約申請バリデーションの不合格理由コード。
@@ -21,6 +22,7 @@ export const RESERVATION_REQUEST_REASON_CODES = [
   'SHOP_CLOSED',
   'SHOP_NOT_OPEN',
   'SHOP_NOT_IN_DELIVERY_AREA',
+  'ORGANIZER_DEADLINE_OUT_OF_RANGE',
   'PICKUP_END_OUT_OF_RANGE',
   'NO_ORDERABLE_MENU_SELECTED',
   'APPLICANT_USER_NAME_MISSING',
@@ -79,6 +81,7 @@ export function validateReservationRequest(input: ValidateReservationRequestInpu
 
   validateEventStart(event.event_start_datetime, nowMillis, reasons)
   validateShop(event.shop_id, event.event_start_datetime, partnerShops, location, reasons)
+  validateOrganizerDeadline(event, partnerShops, nowMillis, reasons)
   validatePickupEnd(event, partnerShops, reasons)
   validateMenus(eventMenus, reasons)
   validateApplicant(user, personalInformation, authEmail, reasons)
@@ -131,6 +134,33 @@ function validateShop(
   }
   if (!isPartnerShopIdInDeliveryRange(shopId, location, partnerShops)) {
     reasons.add('SHOP_NOT_IN_DELIVERY_AREA')
+  }
+}
+
+/**
+ * 主催者が指定した注文期限が、いまのお店の締切設定と申請時刻に照らして選べる範囲にあるか（#1797）。
+ * お店の期限より前（早める方向だけ）で、予約申請時刻 + お店の承認期限より後であること。未指定はここでは見ない。
+ */
+function validateOrganizerDeadline(
+  event: Event,
+  partnerShops: PartnerShop[],
+  nowMillis: number,
+  reasons: Set<ReservationRequestReasonCode>,
+) {
+  const organizerDeadline = event.event_organizer_deadline_datetime
+  if (organizerDeadline == null) {
+    return
+  }
+  const shop = partnerShops.find((s) => s.shop_id === event.shop_id)
+  if (shop == null) {
+    return
+  }
+  const shopDeadline = computeShopDeadlineMillis(event.event_start_datetime, shop)
+  if (shopDeadline == null) {
+    return
+  }
+  if (!isOrganizerDeadlineSelectable(organizerDeadline, shopDeadline, nowMillis)) {
+    reasons.add('ORGANIZER_DEADLINE_OUT_OF_RANGE')
   }
 }
 

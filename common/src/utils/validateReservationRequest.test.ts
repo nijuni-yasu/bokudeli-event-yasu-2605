@@ -486,3 +486,39 @@ describe('validateReservationRequest - 受取時刻（#1427）', () => {
     expect(result).toEqual({ ok: false, reasonCodes: ['PICKUP_END_OUT_OF_RANGE'] })
   })
 })
+
+describe('validateReservationRequest - 主催者の注文期限（#1797）', () => {
+  /** いま 6/1 09:00 → 指定できるのは 6/3 09:00 より後。お店の期限は前日 18:00（6/3 18:00） */
+  const at = (day: number, hour: number, minute = 0) =>
+    DateTime.fromObject({ year: 2026, month: 6, day, hour, minute }, { zone: 'Asia/Tokyo' }).toMillis()
+  const shopWithDeadline = () =>
+    makeShop('shop1', tokyoStation.latitude, tokyoStation.longitude, {
+      shop_deadline_datetime: {
+        days_before: 1,
+        time: DateTime.fromObject({ year: 2020, month: 1, day: 1, hour: 18 }, { zone: 'Asia/Tokyo' }).toMillis(),
+      },
+    })
+  const run = (organizer: number) =>
+    validateReservationRequest(
+      buildInput({
+        event: makeEvent({ event_organizer_deadline_datetime: organizer, event_deadline_datetime: organizer }),
+        partnerShops: [shopWithDeadline()],
+      }),
+    )
+
+  it('未指定なら注文期限のチェックをしない', () => {
+    expect(validateReservationRequest(buildInput({ partnerShops: [shopWithDeadline()] }))).toEqual({ ok: true })
+  })
+
+  it('お店の承認期限より後・お店の期限より前の 15 分刻みなら ok', () => {
+    expect(run(at(3, 12))).toEqual({ ok: true })
+  })
+
+  it.each([
+    ['お店の承認期限が過ぎるまで（申請から 2 日以内）', at(3, 9)],
+    ['お店の期限ちょうど', at(3, 18)],
+    ['15 分刻みでない', at(3, 12, 10)],
+  ])('%s の指定は ORGANIZER_DEADLINE_OUT_OF_RANGE', (_label, organizer) => {
+    expect(run(organizer)).toEqual({ ok: false, reasonCodes: ['ORGANIZER_DEADLINE_OUT_OF_RANGE'] })
+  })
+})
