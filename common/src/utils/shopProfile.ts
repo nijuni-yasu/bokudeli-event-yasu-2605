@@ -1,0 +1,77 @@
+import type { PartnerShop } from '../schemas/PartnerShop.js'
+import { convertToTimeString } from './datetime.js'
+
+/** 店舗ページで曜日を並べる順（月曜はじまり）。値は shop_time の添字（0: 日曜〜6: 土曜） */
+export const SHOP_WEEK_DISPLAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const
+
+/** shop_time の時刻（0:00 からのミリ秒）を H:mm にする */
+const formatTimeOfDay = (millisFromMidnight: number): string => convertToTimeString(millisFromMidnight, 'UTC')
+
+const MILLIS_PER_DAY = 24 * 60 * 60 * 1000
+
+/** 閉店時刻を H:mm にする。24:00 以降は 0:00 に戻さず 24:00 のように書く */
+const formatClosingTime = (millisFromMidnight: number): string => {
+  if (millisFromMidnight < MILLIS_PER_DAY) {
+    return formatTimeOfDay(millisFromMidnight)
+  }
+  const totalMinutes = Math.round(millisFromMidnight / 60000)
+  return `${Math.floor(totalMinutes / 60)}:${String(totalMinutes % 60).padStart(2, '0')}`
+}
+
+export type ShopWeeklyHours = {
+  /** 曜日（0: 日曜〜6: 土曜） */
+  dayOfWeek: number
+  /** 営業時間帯（例: 11:00〜14:00）。定休日なら空配列 */
+  ranges: string[]
+}
+
+/**
+ * 店舗ページ向けに、曜日ごとの営業時間を月曜はじまりで返す（#963）。
+ * 1 日 2 枠まで。2 枠目は両端がそろっているときだけ返す（{@link getShopOpenRangesOnDay} と同じ扱い）。
+ */
+export function getShopWeeklyHours(shop: Pick<PartnerShop, 'shop_time'>): ShopWeeklyHours[] {
+  return SHOP_WEEK_DISPLAY_ORDER.map((dayOfWeek) => {
+    const time = shop.shop_time[dayOfWeek]
+    if (time == null || !time.is_open) {
+      return { dayOfWeek, ranges: [] }
+    }
+    const ranges = [`${formatTimeOfDay(time.time_start)}〜${formatClosingTime(time.time_end)}`]
+    if (time.time_start2 != null && time.time_end2 != null) {
+      ranges.push(`${formatTimeOfDay(time.time_start2)}〜${formatClosingTime(time.time_end2)}`)
+    }
+    return { dayOfWeek, ranges }
+  })
+}
+
+export type ShopDeliveryRange = {
+  /** この距離（km）まで */
+  range: number
+  /** 注文の目安（個以上） */
+  min_orders: number
+}
+
+/** 店舗ページ向けに、距離ごとの注文の目安を距離の近い順で返す。最後の要素の range が配達エリアの上限（#963） */
+export function getShopDeliveryRanges(shop: Pick<PartnerShop, 'shop_range_min_orders'>): ShopDeliveryRange[] {
+  return shop.shop_range_min_orders
+    .flatMap((o) => (o.range != null && o.min_orders != null ? [{ range: o.range, min_orders: o.min_orders }] : []))
+    .sort((a, b) => a.range - b.range)
+}
+
+export type ShopDeadlineRule =
+  /** 開催当日、開始時刻の hours 時間 minutes 分前まで */
+  | { kind: 'same_day'; hours: number; minutes: number }
+  /** 開催日の days 日前の time（H:mm）まで */
+  | { kind: 'days_before'; days: number; time: string }
+
+/**
+ * 店舗の注文期限の設定を、開催日時に依存しない形で返す（#963）。
+ * 締切の計算は {@link updateEventDeadlineFromShop} と同じ解釈（当日は開始時刻からの時間、前日以前は日本時間の時刻）。
+ */
+export function getShopDeadlineRule(shop: Pick<PartnerShop, 'shop_deadline_datetime'>): ShopDeadlineRule {
+  const { days_before, time } = shop.shop_deadline_datetime
+  if (days_before === 0) {
+    const totalMinutes = Math.round(time / 60000)
+    return { kind: 'same_day', hours: Math.floor(totalMinutes / 60), minutes: totalMinutes % 60 }
+  }
+  return { kind: 'days_before', days: days_before, time: convertToTimeString(time) }
+}
