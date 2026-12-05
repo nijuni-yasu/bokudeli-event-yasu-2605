@@ -1,6 +1,6 @@
 import type { NavLink, NavGroup } from '@layouts/types'
-import { getHomePath, getCommunityListPath } from '@/router/utils'
-import { mdiCalendarHeart, mdiAccountGroup, mdiNote, mdiHeart } from '@mdi/js'
+import { getHomePath, getCommunityListPath, getShopListPath } from '@/router/utils'
+import { mdiCalendarHeart, mdiAccountGroup, mdiStorefrontOutline, mdiNote, mdiHeart } from '@mdi/js'
 import XIcon from '@shokujii/base/icons/x.js'
 
 export const useNavItems = (): (NavLink | NavGroup)[] => {
@@ -15,6 +15,11 @@ export const useNavItems = (): (NavLink | NavGroup)[] => {
       title: $t('navigation.community'),
       to: { path: getCommunityListPath() },
       icon: { icon: mdiAccountGroup },
+    },
+    {
+      title: $t('navigation.shop'),
+      to: { path: getShopListPath() },
+      icon: { icon: mdiStorefrontOutline },
     },
     {
       title: $t('navigation.magagine'),
