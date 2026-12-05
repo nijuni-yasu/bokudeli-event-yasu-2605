@@ -1,6 +1,5 @@
 import { https } from 'firebase-functions/v2'
 import type { HttpsFunction } from 'firebase-functions/v2/https'
-import type { HttpResponse } from './utils/httpResponse.js'
 import { createModuleLogger } from './utils/logger.js'
 import { resolveRequestSite } from './utils/resolveRequestSite.js'
 import { getPublicCommunitiesForSeoPreview } from './stores/seoSitemap.js'
@@ -12,45 +11,12 @@ import {
   COMMUNITY_LIST_META_DESCRIPTION,
   COMMUNITY_LIST_PAGE_TITLE,
 } from './seo/prerenderCommunityList.js'
-import { getEventSiteOrigin } from './utils/urls.js'
+import { fetchIndexHtml, forwardSafeHeaders } from './seo/indexHtml.js'
 
 const logger = createModuleLogger('communityListSeoRequest')
 
 const SEO_CACHE_CONTROL = 'public, max-age=600, s-maxage=600'
 const COMMUNITY_LIST_PREVIEW_LIMIT = 30
-
-const forwardSafeHeaders = (from: Response, to: HttpResponse, options?: { excludeCacheControl?: boolean }) => {
-  const excludedHeaderKeys = new Set([
-    'content-encoding',
-    'transfer-encoding',
-    'content-length',
-    'connection',
-    'keep-alive',
-    'upgrade',
-    'proxy-authenticate',
-    'proxy-authorization',
-    'te',
-    'trailer',
-    'etag',
-    'last-modified',
-  ])
-
-  from.headers.forEach((value, key) => {
-    const lowerKey = key.toLowerCase()
-    if (excludedHeaderKeys.has(lowerKey)) return
-    if (options?.excludeCacheControl && lowerKey === 'cache-control') return
-    to.setHeader(key, value)
-  })
-}
-
-const fetchIndexHtml = async (): Promise<{ html: string; response: Response } | undefined> => {
-  const response = await fetch(`${getEventSiteOrigin()}/index.html`)
-  if (!response.ok) {
-    return undefined
-  }
-  const html = await response.text()
-  return { html, response }
-}
 
 const buildCommunityListJsonLd = (params: {
   site: string
