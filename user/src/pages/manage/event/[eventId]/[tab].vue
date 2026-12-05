@@ -14,6 +14,7 @@ import EventSettings from '@shokujii/base/components/manage/event/EventSettings.
 import EventFlyer from '@shokujii/base/components/manage/event/EventFlyer.vue'
 import EventCommunityBillAlert from '@shokujii/base/components/manage/event/EventCommunityBillAlert.vue'
 import EventOverviewActionPanel from '@shokujii/base/components/manage/event/EventOverviewActionPanel.vue'
+import EventOverviewLayout from '@shokujii/base/components/manage/event/EventOverviewLayout.vue'
 import EventSettingsSummary from '@shokujii/base/components/manage/event/EventSettingsSummary.vue'
 import EventCancelFlow from '@shokujii/base/components/manage/event/EventCancelFlow.vue'
 import EventDeleteDialogs from '@shokujii/base/components/manage/event/EventDeleteDialogs.vue'
@@ -169,34 +170,32 @@ const openEventPublicPage = () => {
                 eventStore.event != null ? getManageCommunityInvoicePath(eventStore.event.community_account) : ''
               "
             />
-            <v-row class="justify-center">
-              <v-col v-if="eventStore.event != null" class="justify-center" md="4" sm="6" cols="12">
+            <EventOverviewLayout v-if="eventStore.event != null">
+              <template #card>
                 <EventCard
                   :event="eventStore.event"
                   :members="eventStore.members ?? undefined"
                   @click="openEventPublicPage"
                 />
-              </v-col>
-              <EventOverviewActionPanel
-                :can-edit="eventStore.event != null"
-                :can-delete="canDelete"
-                :can-copy="eventStore.event != null"
-                :can-cancel="canCancel"
-                @edit="goToEventEdit"
-                @delete="deleteDialogsRef?.openDeleteConfirmation()"
-                @copy="isOpenCopyDialog = true"
-                @cancel="cancelFlowRef?.openCancelFlow()"
-              />
-            </v-row>
-            <v-row v-if="eventStore.event != null" class="justify-center">
-              <v-col md="8" cols="12">
+              </template>
+              <template #actions>
+                <EventOverviewActionPanel
+                  :can-delete="canDelete"
+                  :can-cancel="canCancel"
+                  @edit="goToEventEdit"
+                  @delete="deleteDialogsRef?.openDeleteConfirmation()"
+                  @copy="isOpenCopyDialog = true"
+                  @cancel="cancelFlowRef?.openCancelFlow()"
+                />
+              </template>
+              <template #summary>
                 <EventSettingsSummary
                   :event="eventStore.event"
                   :details-path="getEventEditDetailsPath(eventId)"
                   :shop-notice-path="getEventEditShopNoticePath(eventId)"
                 />
-              </v-col>
-            </v-row>
+              </template>
+            </EventOverviewLayout>
           </v-container>
           <EventDeleteDialogs
             ref="deleteDialogsRef"

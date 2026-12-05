@@ -2,9 +2,7 @@
 import { mdiPencil, mdiDelete, mdiContentCopy, mdiCancel } from '@mdi/js'
 
 defineProps<{
-  canEdit: boolean
   canDelete: boolean
-  canCopy: boolean
   canCancel: boolean
 }>()
 
@@ -17,33 +15,30 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <v-col md="4" sm="6" cols="12" class="justify-center">
-    <v-row>
-      <v-btn class="ma-3" variant="outlined" :prepend-icon="mdiPencil" :disabled="!canEdit" @click="emit('edit')">
-        {{ $t('manage.event.edit') }}
-      </v-btn>
-    </v-row>
-    <v-row>
-      <v-btn v-if="canDelete" class="ma-3" variant="outlined" :prepend-icon="mdiDelete" @click="emit('delete')">
+  <div class="event-overview-action-panel">
+    <v-btn block variant="outlined" :prepend-icon="mdiPencil" @click="emit('edit')">
+      {{ $t('manage.event.edit') }}
+    </v-btn>
+    <v-btn block variant="outlined" :prepend-icon="mdiContentCopy" @click="emit('copy')">
+      {{ $t('manage.copy_event') }}
+    </v-btn>
+    <!-- 取り消せない操作は区切り線の下に置き、弱めに見せる（#2549） -->
+    <template v-if="canDelete || canCancel">
+      <v-divider class="my-1" />
+      <v-btn v-if="canDelete" block variant="text" color="secondary" :prepend-icon="mdiDelete" @click="emit('delete')">
         {{ $t('manage.event.delete') }}
       </v-btn>
-    </v-row>
-    <v-row>
-      <v-btn v-if="canCopy" class="ma-3" variant="outlined" :prepend-icon="mdiContentCopy" @click="emit('copy')">
-        {{ $t('manage.copy_event') }}
-      </v-btn>
-    </v-row>
-    <v-row>
-      <v-btn
-        v-if="canCancel"
-        class="ma-3"
-        variant="outlined"
-        color="grey-400"
-        :prepend-icon="mdiCancel"
-        @click="emit('cancel')"
-      >
+      <v-btn v-if="canCancel" block variant="text" color="secondary" :prepend-icon="mdiCancel" @click="emit('cancel')">
         {{ $t('manage.event.cancel') }}
       </v-btn>
-    </v-row>
-  </v-col>
+    </template>
+  </div>
 </template>
+
+<style scoped>
+.event-overview-action-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+</style>
