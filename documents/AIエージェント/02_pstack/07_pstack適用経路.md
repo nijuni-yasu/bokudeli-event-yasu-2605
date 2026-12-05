@@ -50,7 +50,7 @@
 | --- | --- |
 | 一致する Issue の再利用、無ければ起票（Project / Status / milestone） | 「イシューを作って」だけの依頼（確認を残す） |
 | 作業ブランチ、コミット、push、`development` 向け PR | マージ、本番、保護ブランチ直 push、`tree/` へのコミット |
-| Copilot/Codex レビュー依頼と評価・対象修正 | 仕様・方針の未決、D-15 を超えるスコープ、権限・費用の追加 |
+| Codex レビュー依頼と評価・対象修正 | 仕様・方針の未決、D-15 を超えるスコープ、権限・費用の追加 |
 | 空き sandbox の予約（selectable のみ。sandbox2603〜2608）とデプロイ。レビューと並行し、修正後は同じ予約で再デプロイして SHA を揃える | 調査だけ / PRまで / デプロイ不要 / 「コミットして」だけの限定 |
 
 「コミットして」だけの依頼は [`git-commit-workflow`](../../../.agents/skills/git-commit-workflow/SKILL.md) の reflect **提案**で止める。標準フローの実装依頼のときだけ、提案せず reflect へ進む。PR 作成は確認せず実行する。予約台帳はメインクローンの `.agents/state/sandbox-reservations.json`。`pick` が空きを選び、`check` が世代を見る。人がマージまたはクローズした PR は次回 `reconcile` で空きに戻す。別ブランチへの新規割当だけ fixture を戻す。一時障害は同じ SHA・同じ予約で失敗工程を最大 2 回再試行する。

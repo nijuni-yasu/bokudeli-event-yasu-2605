@@ -1,0 +1,8 @@
+[
+  {
+    "reviewer": "codex",
+    "created_at": "2026-06-23T06:00:00Z",
+    "kind": "inline",
+    "body": "**P2** Consider null check before accessing user_id."
+  }
+]

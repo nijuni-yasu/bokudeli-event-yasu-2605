@@ -14,24 +14,28 @@ FIXTURES = REPO_ROOT / ".agents/hooks/fixtures/wait-ai-pr-review"
 SINCE = "2026-06-23T05:55:00Z"
 
 CASES: list[tuple[str, str, int, int | None]] = [
-    ("codex_limit_only.json", "waiting no copilot", 1, 200),
-    ("codex_limit_only.json", "waiting before codex giveup", 1, 600),
-    ("codex_limit_only.json", "waiting without copilot", 1, 800),
-    ("codex_limit_only.json", "timeout without copilot", 2, 1300),
+    # Copilot にはレビューを依頼しない（#2555）。完了は Codex だけで決まる
+    ("codex_only.json", "waiting before quiet", 1, 400),
+    ("codex_only.json", "complete codex only", 0, 420),
+    ("codex_limit_only.json", "waiting before terminal quiet", 1, 200),
+    ("codex_limit_only.json", "waiting before terminal quiet 590", 1, 590),
+    ("codex_limit_only.json", "complete codex limit after terminal quiet", 0, 600),
+    ("codex_limit_only.json", "complete codex limit late", 0, 1300),
     ("copilot_only.json", "waiting without quiet", 1, 300),
     ("copilot_only.json", "waiting codex giveup pending", 1, 600),
-    ("copilot_only.json", "complete copilot + codex silent", 0, 800),
+    ("copilot_only.json", "complete codex silent", 0, 800),
     ("both_reviewers.json", "complete both reviewers", 0, 820),
-    ("codex_connect_copilot_ok.json", "complete copilot + codex skipped", 0, 800),
-    ("codex_limit_copilot_ok.json", "complete copilot + codex limit after quiet", 0, 680),
+    ("codex_connect_copilot_ok.json", "complete codex skipped", 0, 800),
+    ("codex_limit_copilot_ok.json", "complete codex limit after quiet", 0, 680),
     ("codex_limit_copilot_ok.json", "waiting before terminal quiet", 1, 620),
     ("codex_limit_copilot_ok.json", "complete after terminal quiet", 0, 660),
     ("codex_connect_copilot_ok.json", "waiting before terminal quiet", 1, 700),
     ("request_only.json", "waiting request ignored", 1, 300),
-    ("request_only.json", "timeout no substantive", 2, 1300),
+    ("request_only.json", "waiting before codex giveup", 1, 700),
+    ("request_only.json", "complete codex silent giveup", 0, 720),
     ("copilot_ack_only.json", "waiting ack ignored", 1, 300),
-    ("copilot_ack_only.json", "timeout no substantive ack", 2, 1300),
-    ("codex_no_issues.json", "complete copilot + codex no issues", 0, 820),
+    ("copilot_ack_only.json", "complete codex silent giveup ack", 0, 1300),
+    ("codex_no_issues.json", "complete codex no issues", 0, 820),
 ]
 
 
@@ -59,16 +63,24 @@ def main() -> int:
         ok = code == expected_code
         if (
             fixture == "copilot_only.json"
-            and label == "complete copilot + codex silent"
+            and label == "complete codex silent"
             and code == 0
         ):
             ok = (
                 payload.get("partial") is True
                 and payload.get("codex_silent") is True
             )
+        if fixture == "codex_only.json" and code == 0:
+            ok = (
+                payload.get("partial") is False
+                and payload.get("codex", {}).get("substantive") is True
+                and payload.get("copilot", {}).get("reviewed") is False
+            )
+        if fixture == "request_only.json" and code == 0:
+            ok = payload.get("partial") is True and payload.get("codex_silent") is True
         if (
             fixture == "codex_no_issues.json"
-            and label == "complete copilot + codex no issues"
+            and label == "complete codex no issues"
             and code == 0
         ):
             ok = (
