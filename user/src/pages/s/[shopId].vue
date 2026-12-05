@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import { mdiCalendarPlus, mdiChevronLeft } from '@mdi/js'
+import { mdiCalendarPlus, mdiChevronLeft, mdiClockOutline, mdiMopedOutline } from '@mdi/js'
 import { getShopEventCreatePath, getShopListPath } from '@/router/utils'
+import ShopHoursTimeline from '@/components/shop/ShopHoursTimeline.vue'
+import ShopOrderTerms from '@/components/shop/ShopOrderTerms.vue'
 import { useShopListStore } from '@shokujii/base/stores/shopList.js'
 import { usePartnerStore } from '@shokujii/base/stores/partner.js'
 import { convertStoragePathToURL } from '@shokujii/base/utils/storage.js'
 import MenuCard from '@shokujii/base/components/MenuCard.vue'
 import { getShopCoverStoragePath } from '@shokujii/common/utils/storagePaths.js'
-import { getShopDeadlineRule, getShopDeliveryRanges, getShopWeeklyHours } from '@shokujii/common/utils/shopProfile.js'
+import {
+  getShopDeadlineRule,
+  getShopDeliveryRanges,
+  getShopWeeklyHours,
+  getTodayDayOfWeek,
+} from '@shokujii/common/utils/shopProfile.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -33,8 +40,7 @@ const coverUrl = computed(() =>
 )
 const weeklyHours = computed(() => (shop.value == null ? [] : getShopWeeklyHours(shop.value)))
 const deliveryRanges = computed(() => (shop.value == null ? [] : getShopDeliveryRanges(shop.value)))
-const maxDeliveryRange = computed(() => deliveryRanges.value[deliveryRanges.value.length - 1]?.range ?? null)
-const deadlineRule = computed(() => (shop.value == null ? null : getShopDeadlineRule(shop.value)))
+const todayDayOfWeek = getTodayDayOfWeek()
 const address = computed(() =>
   shop.value == null ? '' : [shop.value.shop_address_base, shop.value.shop_address_detail].filter(Boolean).join(' '),
 )
@@ -49,6 +55,12 @@ const createEvent = () => {
   <v-row v-if="shop === undefined" class="justify-center">
     <v-col cols="auto" class="my-12">
       <v-progress-circular indeterminate color="primary" />
+    </v-col>
+  </v-row>
+  <v-row v-else-if="shopListStore.loadError" class="justify-center">
+    <v-col cols="12" md="10" class="text-center my-12">
+      <p class="text-h6 mb-4">{{ $t('shop_page.load_error') }}</p>
+      <v-btn variant="outlined" color="primary" :to="getShopListPath()">{{ $t('shop_page.back_to_list') }}</v-btn>
     </v-col>
   </v-row>
   <v-row v-else-if="shop === null" class="justify-center">
@@ -87,66 +99,30 @@ const createEvent = () => {
     </v-row>
 
     <v-row class="justify-center">
-      <v-col cols="12" md="5">
-        <v-card class="h-100">
-          <v-card-title>{{ $t('shop_page.section_info') }}</v-card-title>
-          <v-card-text>
-            <dl class="shop-page__dl">
-              <dt>{{ $t('shop_page.address') }}</dt>
-              <dd>{{ address !== '' ? address : '—' }}</dd>
-              <dt>{{ $t('shop_page.hours') }}</dt>
-              <dd>
-                <table class="shop-page__table">
-                  <tbody>
-                    <tr v-for="day in weeklyHours" :key="day.dayOfWeek">
-                      <th>{{ $t(`day_of_week_short[${day.dayOfWeek}]`) }}</th>
-                      <td>{{ day.ranges.length > 0 ? day.ranges.join(' / ') : $t('shop_page.closed_day') }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </dd>
-              <dt>{{ $t('shop_page.invoice') }}</dt>
-              <dd>{{ shop.shop_invoice_number ? $t('shop_page.invoice_yes') : $t('shop_page.invoice_no') }}</dd>
-            </dl>
-          </v-card-text>
-        </v-card>
-      </v-col>
-      <v-col cols="12" md="5">
-        <v-card class="h-100">
-          <v-card-title>{{ $t('shop_page.section_order') }}</v-card-title>
-          <v-card-text>
-            <dl class="shop-page__dl">
-              <dt>{{ $t('shop_page.delivery_area') }}</dt>
-              <dd>
-                {{
-                  maxDeliveryRange != null
-                    ? $t('shop_page.delivery_area_value', { range: maxDeliveryRange })
-                    : $t('shop_page.delivery_area_unknown')
-                }}
-              </dd>
-              <dt>{{ $t('shop_page.min_orders') }}</dt>
-              <dd>
-                <table v-if="deliveryRanges.length > 0" class="shop-page__table">
-                  <tbody>
-                    <tr v-for="range in deliveryRanges" :key="range.range">
-                      <th>{{ $t('shop_page.min_orders_range', { range: range.range }) }}</th>
-                      <td>{{ $t('shop_page.min_orders_value', { count: range.min_orders }) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <template v-else>—</template>
-              </dd>
-              <dt>{{ $t('shop_page.deadline') }}</dt>
-              <dd v-if="deadlineRule != null">
-                {{
-                  deadlineRule.kind === 'same_day'
-                    ? $t('shop_page.deadline_same_day', { hours: deadlineRule.hours, minutes: deadlineRule.minutes })
-                    : $t('shop_page.deadline_days_before', { days: deadlineRule.days, time: deadlineRule.time })
-                }}
-              </dd>
-            </dl>
-          </v-card-text>
-        </v-card>
+      <v-col cols="12" md="10">
+        <v-row>
+          <v-col cols="12" md="7">
+            <v-card class="shop-page__panel h-100">
+              <h2 class="shop-page__panel-title">
+                <v-icon :icon="mdiClockOutline" size="20" />{{ $t('shop_page.hours') }}
+              </h2>
+              <ShopHoursTimeline :weekly-hours="weeklyHours" :today-day-of-week="todayDayOfWeek" />
+            </v-card>
+          </v-col>
+          <v-col cols="12" md="5">
+            <v-card class="shop-page__panel h-100">
+              <h2 class="shop-page__panel-title">
+                <v-icon :icon="mdiMopedOutline" size="20" />{{ $t('shop_page.section_order') }}
+              </h2>
+              <ShopOrderTerms
+                :delivery-ranges="deliveryRanges"
+                :deadline-rule="getShopDeadlineRule(shop)"
+                :address="address"
+                :has-invoice="(shop.shop_invoice_number ?? '') !== ''"
+              />
+            </v-card>
+          </v-col>
+        </v-row>
       </v-col>
     </v-row>
 
@@ -191,34 +167,24 @@ const createEvent = () => {
   white-space: pre-wrap;
 }
 
-.shop-page__dl {
-  dt {
-    font-weight: 700;
-    margin-block-start: 12px;
-
-    &:first-child {
-      margin-block-start: 0;
-    }
-  }
-
-  dd {
-    margin-block-start: 4px;
-  }
+.shop-page__panel {
+  display: flex;
+  flex-direction: column;
+  padding-block: 20px;
+  padding-inline: 20px;
 }
 
-.shop-page__table {
-  border-collapse: collapse;
+.shop-page__panel-title {
+  display: flex;
+  align-items: center;
+  color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
+  font-size: 1.0625rem;
+  font-weight: 700;
+  gap: 8px;
+  margin-block-end: 16px;
 
-  th {
-    padding-inline-end: 16px;
-    font-weight: 400;
-    text-align: start;
-    white-space: nowrap;
-  }
-
-  th,
-  td {
-    padding-block: 2px;
+  .v-icon {
+    color: rgb(var(--v-theme-primary));
   }
 }
 </style>
