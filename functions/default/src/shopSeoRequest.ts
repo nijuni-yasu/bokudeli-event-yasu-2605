@@ -56,6 +56,15 @@ const sendHtml = (
   res.send(html)
 }
 
+/**
+ * 店舗情報を読めなかったとき（Firestore の一時障害など）。画面は SPA のまま開けるようにしつつ、
+ * 503 + no-store で返し、検索エンジンに非公開と誤解させず、障害時の応答をキャッシュさせない。
+ */
+const sendUnavailableHtml = (res: HttpResponse, indexResponse: Response, html: string): void => {
+  forwardSafeHeaders(indexResponse, res, { excludeCacheControl: true })
+  res.status(503).set('Cache-Control', 'no-store').set('Content-Type', 'text/html; charset=utf-8').send(html)
+}
+
 const buildShopListSeoContext = (site: string, shops: SeoShopEntry[]): SeoPageContext => {
   const canonicalUrl = `${site}/shoplist`
   return {
@@ -164,8 +173,9 @@ export const handleShopListSeoRequest: HttpsFunction = https.onRequest(
       return
     }
 
+    let indexResult: Awaited<ReturnType<typeof fetchIndexHtml>>
     try {
-      const indexResult = await fetchIndexHtml()
+      indexResult = await fetchIndexHtml()
       if (indexResult === undefined) {
         res.status(500).send('Could not retrieve index.html')
         return
@@ -175,9 +185,14 @@ export const handleShopListSeoRequest: HttpsFunction = https.onRequest(
       sendHtml(res, indexResult.response, html, { status: 200, noindex: false })
     } catch (error) {
       logger.error('Failed to generate shop list SEO HTML', { error })
-      if (!res.headersSent) {
-        res.status(500).send('Internal Server Error')
+      if (res.headersSent) {
+        return
       }
+      if (indexResult !== undefined) {
+        sendUnavailableHtml(res, indexResult.response, indexResult.html)
+        return
+      }
+      res.status(500).send('Internal Server Error')
     }
   },
 )
@@ -220,7 +235,7 @@ export const handleShopSeoRequest: HttpsFunction = https.onRequest(
         return
       }
       if (indexResult !== undefined) {
-        sendHtml(res, indexResult.response, indexResult.html, { status: 200, noindex: true })
+        sendUnavailableHtml(res, indexResult.response, indexResult.html)
         return
       }
       res.status(500).send('Internal Server Error')
