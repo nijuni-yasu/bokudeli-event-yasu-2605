@@ -183,18 +183,33 @@ service cloud.firestore {
             return (resource == null && eventMinimumParticipantsCreateValid())
                 || (resource != null && eventMinimumParticipantsManagerUpdateValid());
         }
-        // 予約申請で確定し、以後は変えられない欄（#1427 受取時刻）。Functions は Admin SDK で書くので Rules の対象外
+        // 予約申請で確定し、以後は変えられない欄（#1427 受取時刻）。Functions は Admin SDK で書くので Rules の対象外。
+        // 受取時刻が未指定のときは開始日時を受取時刻に使うので、開始日時も含める
         function eventApplyFixedKeys() {
-            return ['event_pickup_end_datetime'];
+            return ['event_start_datetime', 'event_pickup_end_datetime'];
+        }
+        function eventStatusValue(data) {
+            return data.get('event_status', {}).get('value', null);
         }
         function eventApplyFixedFieldsUnchanged() {
             return !request.resource.data.diff(resource.data).affectedKeys().hasAny(eventApplyFixedKeys());
         }
-        // コミュマネは下書きのときだけ変更・削除できる（下書きから予約申請へ切り替える書き込みも含む）
+        // 下書き以外から下書きへ戻す書き込み。戻したあとに固定した欄を変えられてしまうため制限する
+        function eventStatusResetToDraft() {
+            return eventStatusValue(resource.data) != 'in_draft'
+                && eventStatusValue(request.resource.data) == 'in_draft';
+        }
+        // コミュマネは下書きのときだけ変更・削除できる（下書きから予約申請へ切り替える書き込みも含む）。下書きへは戻せない
         function eventApplyFixedFieldsManagerWriteValid() {
             return resource == null
-                || resource.data.get('event_status', {}).get('value', null) == 'in_draft'
-                || eventApplyFixedFieldsUnchanged();
+                || eventStatusValue(resource.data) == 'in_draft'
+                || (eventApplyFixedFieldsUnchanged() && !eventStatusResetToDraft());
+        }
+        // 店舗も下書きのときだけ変更できる。下書きへ戻せるのは予約却下（申請中 → 下書き）だけ
+        function eventApplyFixedFieldsPartnerWriteValid() {
+            return eventStatusValue(resource.data) == 'in_draft'
+                || (eventApplyFixedFieldsUnchanged()
+                    && (!eventStatusResetToDraft() || eventStatusValue(resource.data) == 'applying_reservation'));
         }
         function hasValidChatMessageBody() {
             return 'body' in request.resource.data
@@ -327,7 +342,7 @@ service cloud.firestore {
                 allow update: if request.auth != null && resource.data.partner_id == request.auth.uid
                             && minimumParticipantsMapsEqual()
                             && eventMembersVisibleMinCountUnchangedForPartner()
-                            && eventApplyFixedFieldsUnchanged()
+                            && eventApplyFixedFieldsPartnerWriteValid()
                 match /system/{docId} {
                     allow read, write: if false;
                 }
