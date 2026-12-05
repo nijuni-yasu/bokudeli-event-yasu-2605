@@ -56,7 +56,7 @@ AIエージェント向けプロジェクトガイド。
 
 `/poteto-mode` は対象会話の先頭だけ使う。全チャットの Custom Mode 固定はしない。同梱 Playbook は編集しない。衝突時は本ファイルと [導入計画§6](documents/AIエージェント/02_pstack/01_pstack導入計画.md#6-既存ルールが優先される操作) と [適用経路](documents/AIエージェント/02_pstack/07_pstack適用経路.md) を優先する。バグ修正を頼まれたら [適用経路のバグ修正節](documents/AIエージェント/02_pstack/07_pstack適用経路.md#5-バグ修正) を、画面検証より先に読む。user のイベント→カート検証は [shokujii-user-event-cart-verify](.agents/skills/shokujii-user-event-cart-verify/SKILL.md) を Playbook より先に読む。コミット / PR / sandbox は既存 Skill。マージと本番操作は禁止のまま。
 
-**標準フローの実装依頼**（目的・対象・完了条件がある実装。調査・相談・計画だけの依頼ではない）では、スコープ内の Issue 作成、作業ブランチ、コミット、push、PR、Codex レビュー対応（Copilot にはレビューを依頼しない）、空いている sandbox の予約とデプロイまでを一括範囲とする。工程ごとに同じ許可を聞き直さない。実装前に既存 Issue を確認し、なければ `git-create-issue` で作成して Issue に対応する作業ブランチで始める。再開時は重複作成しない。着手したら、対象 Issue（親 Issue と、同じ PR で閉じる・同じ作業で進める子 Issue を含む）の Project（`shokujii-all-task`）の Status を `In Progress` にする。入口は [`git-reflect-after-commit`](.agents/skills/git-reflect-after-commit/SKILL.md)。レビュー待ちとデプロイは並行し、修正後は同じ予約で再デプロイして PR HEAD とデプロイ SHA を揃える。予約正本はメインクローンの `.agents/state/sandbox-reservations.json`（[sandbox-pool.md](documents/AIエージェント/02_pstack/records/sandbox-pool.md)）。人に案内する user の確認 URL は `https://<GCP プロジェクト>.firebaseapp.com` を使う（`web.app` では Google ログインできない。#1965）。候補は selectable な環境だけ（sandbox2603〜2608）。空きが無ければデプロイせず報告する。「調査だけ」「PRまで」「デプロイ不要」「コミットして」などの限定依頼は優先する。仕様・方針の未決、D-15 を超えるスコープ変更、権限・費用の追加、マージ、本番、`tree/` へのコミットは人に残す。
+**標準フローの実装依頼**（目的・対象・完了条件がある実装。調査・相談・計画だけの依頼ではない）では、スコープ内の Issue 作成、作業ブランチ、コミット、push、PR、Codex レビュー対応（Copilot にはレビューを依頼しない）、空いている sandbox の予約とデプロイまでを一括範囲とする。工程ごとに同じ許可を聞き直さない。実装前に既存 Issue を確認し、なければ `git-create-issue` で作成して Issue に対応する作業ブランチで始める。作業はブランチ専用の worktree（`<メインクローン>-worktree/<ブランチ slug>`）で行い、メインクローンでブランチを切り替えない（[作業 worktree](#作業-worktree標準フロー)）。再開時は重複作成しない。着手したら、対象 Issue（親 Issue と、同じ PR で閉じる・同じ作業で進める子 Issue を含む）の Project（`shokujii-all-task`）の Status を `In Progress` にする。入口は [`git-reflect-after-commit`](.agents/skills/git-reflect-after-commit/SKILL.md)。レビュー待ちとデプロイは並行し、修正後は同じ予約で再デプロイして PR HEAD とデプロイ SHA を揃える。予約正本はメインクローンの `.agents/state/sandbox-reservations.json`（[sandbox-pool.md](documents/AIエージェント/02_pstack/records/sandbox-pool.md)）。人に案内する user の確認 URL は `https://<GCP プロジェクト>.firebaseapp.com` を使う（`web.app` では Google ログインできない。#1965）。候補は selectable な環境だけ（sandbox2603〜2608）。空きが無ければデプロイせず報告する。「調査だけ」「PRまで」「デプロイ不要」「コミットして」などの限定依頼は優先する。仕様・方針の未決、D-15 を超えるスコープ変更、権限・費用の追加、マージ、本番、`tree/` へのコミットは人に残す。
 
 ## プロジェクト概要
 
@@ -265,6 +265,16 @@ PR verify（`pr-verify.yml`）と同じ verify:functions-deploy / build / lint /
 | `dependabot/` | Dependabot 自動生成 |
 
 レガシーで `feature/` も残存するが、新規は **`feat/`** を使う。
+
+### 作業 worktree（標準フロー）
+
+同時に複数セッションで作業するため、標準フローの作業は作業ブランチごとの git worktree で行う。操作は [`worktree_manager.py`](.agents/scripts/worktree_manager.py) に統一し、手順の正本は [`git-reflect-after-commit` の標準フローの実装開始前](.agents/skills/git-reflect-after-commit/SKILL.md#標準フローの実装開始前) とする。
+
+- **配置先**: `<メインクローン>-worktree/<ブランチの / を - にした名前>`（例: `bokudeli-event-new-worktree/ui-2551-pickup-datetime-hint`）。`python3 .agents/scripts/worktree_manager.py root` で確認できる
+- **作成**: `worktree_manager.py create <ブランチ>`。既にあれば再利用する。gitignored の `.env*` はメインクローンからコピーされる。新規作成時は worktree 内で `npm ci` する
+- **削除**: 標準フロー開始時に `worktree_manager.py cleanup` を実行し、PR がマージ済みの worktree とローカルブランチを消す。未コミット変更・マージ済み PR に含まれないコミット・open PR がある worktree と、作業中の worktree は残す。`git worktree remove --force` や `rm -rf` で消さない
+- **共有されるもの**: sandbox 予約台帳はメインクローンの `.agents/state/` を正本にする（各 worktree に別台帳を作らない）。`git stash` は全 worktree 共通なので、メッセージ付きで退避し SHA を指定して戻す（`git stash pop` しない）
+- 「コミットして」などの限定依頼で、すでにチェックアウト中のブランチで作業しているときは worktree を新しく作らない
 
 ### tree/ ブランチ（worktree 用）
 
