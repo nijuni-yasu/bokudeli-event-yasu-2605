@@ -22,11 +22,18 @@ B は `github-actions-deploy` に委譲し、同スキル内で本番ブロッ�
 標準フローの実装依頼から入った場合は、次をコミット後の手順より先に行う。既に済んだ工程は再開時に繰り返さない。
 
 1. 目的・対象・完了条件と一致する既存 Issue を確認し、なければ `git-create-issue` で作成する。
-2. Issue 番号に対応する作業ブランチを作成または再利用する。tree/・main・development にはコミットしない。
+2. Issue 番号に対応する作業ブランチ名を決める。tree/・main・development にはコミットしない。
    - 再利用: `git branch -a --list '*/<番号>' '*/<番号>-*'` でローカルと `origin` を探し、あればそれを使う。説明の無い既存ブランチも改名しない
    - 新規作成: `<prefix>/<番号>-<説明>`（例: `ui/2551-pickup-datetime-hint`）。説明は英小文字・数字・ハイフンで 2〜4 語程度。規則の正本は [AGENTS.md の作業ブランチの命名](../../../AGENTS.md#作業ブランチの命名プレフィックス)
-3. 実装・セルフレビュー・レビュー記録更新を行い、`git-commit-workflow` でコミットする。
-4. 本スキルのコミット後手順へ進む。Issue の重複作成を避ける。別 Issue の修正も同じブランチに含めてよい。
+3. 作業ブランチ専用の worktree を用意し、以降の作業はすべてその中で行う（メインクローンでブランチを切り替えない）。
+   1. `python3 .agents/scripts/worktree_manager.py cleanup` でマージ済み PR の worktree を削除する。結果の `removed` / `error` を完了報告に書く。`skip` は報告不要
+   2. `python3 .agents/scripts/worktree_manager.py create <ブランチ>` を実行する。配置先は `<メインクローン>-worktree/<ブランチの / を - にした名前>`。既に worktree があれば `created: false` で同じパスを返す。ローカルにも `origin` にも無いブランチは `origin/development` から作る。gitignored の `.env*` はメインクローンからコピーされる
+   3. 出力の `path` へ移る。Claude Code は `EnterWorktree`（`path` 指定）で切り替える。Cursor 等は以降のコマンドを `path` を作業ディレクトリにして実行し、ファイルも `path` 配下を編集する
+   4. 新規作成時（`created: true`）は worktree 内で `npm ci` を実行する。`node_modules` はメインクローンと共有しない
+4. 実装・セルフレビュー・レビュー記録更新を行い、`git-commit-workflow` でコミットする。
+5. 本スキルのコミット後手順へ進む。Issue の重複作成を避ける。別 Issue の修正も同じブランチに含めてよい。
+
+worktree は PR がマージされた後、次に標準フローを始めたときの手順 3-1 で削除される。未コミット変更・マージ済み PR に含まれないコミット・open PR がある worktree と、いま作業中の worktree は削除しない。手動で消すときも同じコマンドを使い、`git worktree remove --force` や `rm -rf` は使わない。
 
 「検討だけ」「コミットして」などの限定依頼には、実装開始前の Issue 作成や全工程の自動実行を適用しない。
 
@@ -46,7 +53,7 @@ push / デプロイ / 引き渡しの前に次を行う。
 - `origin/development` の SHA と確認時刻を記録する
 - `git worktree list` で同じブランチが別 worktree にあれば止める
 - `git merge-base --is-ancestor origin/development HEAD` が 1 なら rebase する。0 は取込済み、その他は検査失敗として停止する
-- 未コミット差分があるときは `git stash push -u` で退避する。`--all` は使わず、gitignored の `.env` は含めない。rebase 後に戻す。競合したら意図を読んで解消し、仕様判断が必要なら止めて stash は残す
+- 未コミット差分があるときは `git stash push -u -m "<ブランチ>-rebase-<時刻>"` で退避し、`git stash list --format='%H %gs'` でその SHA を控える。`--all` は使わず、gitignored の `.env` は含めない。stash は全 worktree で共有されるため、rebase 後は `git stash pop` ではなく `git stash apply <SHA>` で戻し、メッセージで探し直した自分のエントリだけ drop する。競合したら意図を読んで解消し、仕様判断が必要なら止めて stash は残す
 - 複数 Issue のコミットは rebase で 1 つにまとめない
 - 未知の remote 専用コミットがある diverge、lease 不一致では無条件 force しない（手順 4 の既存判定）
 - 基点 SHA と確認時刻を結果報告に含める
