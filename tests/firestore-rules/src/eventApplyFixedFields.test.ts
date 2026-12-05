@@ -11,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import { deleteField, Timestamp } from 'firebase/firestore'
 
 /**
- * 予約申請で確定し、以後は変えられない欄（#1427 受取時刻。未指定のときに受取時刻として使う開始日時と、店舗の更新権限の判定に使う partner_id も含む）
+ * 予約申請で確定し、以後は変えられない欄（#1427 受取時刻。未指定のときに受取時刻として使う開始日時と、店舗の更新権限の判定に使う partner_id も含む。#1797 注文期限）
  * 下書きのときだけコミュマネ・店舗が変更・削除できる。承認前の状態（下書き・申請中）へ戻せるのは店舗の予約却下（申請中 → 下書き）だけ。
  * 運営（support）は修正のため対象外。
  */
@@ -24,7 +24,13 @@ const MANAGER = 'manager-1'
 const PARTNER = 'partner-1'
 const SUPPORT = 'support-1'
 
-const FIXED_FIELDS = ['event_start_datetime', 'event_pickup_end_datetime'] as const
+const FIXED_FIELDS = [
+  'event_start_datetime',
+  'event_pickup_end_datetime',
+  'event_deadline_datetime',
+  'event_shop_deadline_datetime',
+  'event_organizer_deadline_datetime',
+] as const
 
 const BASE_MILLIS = Date.UTC(2027, 0, 10, 3, 0)
 const original = Timestamp.fromMillis(BASE_MILLIS)
