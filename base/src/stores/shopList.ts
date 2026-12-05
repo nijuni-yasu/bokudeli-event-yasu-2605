@@ -86,23 +86,22 @@ export const useShopListStore = (filters: QueryConstraint[], pageSize?: number) 
      * @throws Error 時間内に読み込みが終わらなかったとき
      */
     const getLoadedShops = async (timeout: number = 5000): Promise<BokudeliPartnerShop[]> => {
+      const loaded = shops.value
+      if (loaded != null) {
+        return loaded
+      }
       return await new Promise((resolve, reject) => {
-        let unwatch: (() => void) | undefined
+        const unwatch = watch(shops, (s) => {
+          if (s != null) {
+            clearTimeout(timeoutId)
+            unwatch()
+            resolve(s)
+          }
+        })
         const timeoutId = setTimeout(() => {
-          unwatch?.()
+          unwatch()
           reject(new Error(`Shops not loaded within ${timeout}ms`))
         }, timeout)
-        unwatch = watch(
-          shops,
-          (s) => {
-            if (s != null) {
-              clearTimeout(timeoutId)
-              unwatch?.()
-              resolve(s)
-            }
-          },
-          { immediate: true },
-        )
       })
     }
 

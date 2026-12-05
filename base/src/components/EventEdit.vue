@@ -421,7 +421,8 @@ watch(stepper, async (newStep, oldStep) => {
 const pendingInitialShopId = ref(props.eventId == null ? (props.initialShopId ?? '') : '')
 watch([stepper, shops], async ([step, list]) => {
   const shopId = pendingInitialShopId.value
-  if (shopId === '' || step !== 2 || list == null || event.value == null) {
+  // shops は店舗マスタの読み込み中も空配列になりうるため、マスタ自体の読み込み完了を待つ
+  if (shopId === '' || step !== 2 || list == null || partnerShopListStore.shops == null || event.value == null) {
     return
   }
   pendingInitialShopId.value = ''
