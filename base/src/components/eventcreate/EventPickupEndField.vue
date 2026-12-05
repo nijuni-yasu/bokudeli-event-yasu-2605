@@ -77,11 +77,20 @@ const selected = computed<number>({
 
 const windowText = computed(() => formatWindow(pickupEnd.value))
 
-const hint = computed(() =>
-  isEventPickupEndSpecified(event.value)
-    ? $t('shop_notice.pick_up_time_hint_specified', { window: windowText.value })
-    : $t('shop_notice.pick_up_time_hint', { window: windowText.value }),
-)
+const hint = computed(() => {
+  if (!isEventPickupEndSpecified(event.value)) {
+    return $t('shop_notice.pick_up_time_hint', { window: windowText.value })
+  }
+  // 指定した受取時刻を、イベント開始時刻に届け終わる受取枠と比べて伝える
+  const start = event.value.event_start_datetime
+  const defaultWindow = $t('shop_notice.pick_up_time_option', {
+    start: convertToTimeString(start - PICKUP_WINDOW_MILLIS),
+    end: convertToTimeString(start),
+  })
+  return pickupEnd.value < start
+    ? $t('shop_notice.pick_up_time_hint_earlier', { window: windowText.value, defaultWindow })
+    : $t('shop_notice.pick_up_time_hint_later', { window: windowText.value, defaultWindow })
+})
 </script>
 
 <template>

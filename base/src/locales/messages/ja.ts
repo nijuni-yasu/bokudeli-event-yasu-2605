@@ -606,7 +606,7 @@ export default {
     deadline_date: '注文期限',
     deadline_date_hint: '※注文期限まで、イベント参加者は個別に「注文」と「キャンセル」を行うことができます。',
     deadline_time: '時刻',
-    deadline_option_shop_subtitle: '標準・お店が決めた注文期限です',
+    deadline_option_shop_subtitle: 'お店が決めた注文期限です',
     deadline_hint_draft:
       '※注文期限まで、参加者は「注文」と「キャンセル」ができます。早めたい場合は日付を選んでください（予約申請の{days}日後より後、15分刻み）。',
     deadline_hint_specified: '※お店の注文期限（{shopDeadline}）より早めています。',
@@ -616,10 +616,12 @@ export default {
       '※注文期限の {days} 日前の時点で、参加者が {below} 人以下の場合、イベントを自動で中止します。',
     pick_up_time: '商品の受取日時',
     pick_up_time_option: '{start}〜{end}',
-    pick_up_time_option_default_subtitle: '標準・イベント開始までに届きます',
+    pick_up_time_option_default_subtitle: 'イベント開始までに届きます',
     pick_up_time_hint: '※お店は {window} の間に商品をお届けします。',
-    pick_up_time_hint_specified:
-      '※お店は {window} の間に商品をお届けします。この受取時刻はお店にも伝わります。開催日時やお店を変えると指定は取り消されます。',
+    pick_up_time_hint_earlier:
+      '※お店は {window} の間に商品をお届けします。イベント開始に合わせた受取時刻（{defaultWindow}）より早めています。',
+    pick_up_time_hint_later:
+      '※お店は {window} の間に商品をお届けします。イベント開始に合わせた受取時刻（{defaultWindow}）より遅らせています。',
     pick_up_time_hint_fixed: '※予約申請後は受取時刻を変更できません。',
     notice_title: '店舗への連絡事項',
     organizer_name: '担当者 氏名',
