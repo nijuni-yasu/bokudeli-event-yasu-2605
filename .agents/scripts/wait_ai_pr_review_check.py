@@ -270,12 +270,9 @@ def evaluate(
         or (codex_silent and elapsed_sec >= CODEX_GIVEUP_SEC)
     )
 
-    complete = (
-        elapsed_sec >= MIN_WAIT_SEC
-        and copilot["reviewed"]
-        and codex_done
-        and quiet_ok
-    )
+    # Copilot にはレビューを依頼しない（#2555）。Codex の完了だけを待つ。
+    # 人が手動で Copilot を呼んだ場合のイベントは quiet 判定と結果の記録にだけ使う。
+    complete = elapsed_sec >= MIN_WAIT_SEC and codex_done and quiet_ok
 
     partial = codex_done and not codex["substantive"]
 

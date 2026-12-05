@@ -96,7 +96,7 @@ push / デプロイ / 引き渡しの前に次を行う。
     1. diverge のリモート専用コミットがすべてローカルの書き換え（rebase / amend / fixup / squash。会話外でも可）
     2. ユーザーが force push / `--force-with-lease` を明示指示した
 
-- [`git-create-pull-request`](../git-create-pull-request/SKILL.md) スキルの**全手順**を実行する（手順 0 lint は本手順 3 済みのため create-pr 側でスキップ。**手順 11 reviewer 追加 + 手順 12 Copilot/Codex 依頼 + 手順 13 の wait 委譲**を含む）。
+- [`git-create-pull-request`](../git-create-pull-request/SKILL.md) スキルの**全手順**を実行する（手順 0 lint は本手順 3 済みのため create-pr 側でスキップ。**手順 11 基準時刻の記録 + 手順 12 Codex 依頼 + 手順 13 の wait 委譲**を含む。Copilot には依頼しない）。
   **手順 9（origin push）は本手順 4 で push 済みのため create-pr 側でスキップ**される。
 - 手順 13 委譲時は **wait-ai-pr-review 手順 3** の Shell 要件（`block_until_ms: 0` + `notify_on_output: ^AGENT_LOOP_WAKE_pr_review`）を満たすこと（reflect 側で watcher を二重起動しないが、Shell 要件は省略しない）。
 
@@ -125,7 +125,7 @@ A の wait 起動のあと、レビュー完了を待たずに B を始める。
 - Issue / PR
 - 確認 URL / sandbox ID / 予約 ID / 世代
 - PR HEAD / デプロイ SHA / 対象コンポーネント
-- CI・Copilot・Codex・RC 対応の結果
+- CI・Codex・RC 対応の結果
 - デプロイ run と成否（台帳の `target_sha` と一致するもの）
 - AI がデプロイ先で確認した操作・証拠。イベント→カートなら [`shokujii-user-event-cart-verify`](../shokujii-user-event-cart-verify/SKILL.md)。それ以外は開いた URL と未確認の操作
 - 人のログイン方法・テストデータ・確認手順

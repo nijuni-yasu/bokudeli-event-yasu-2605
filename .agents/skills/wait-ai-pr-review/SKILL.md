@@ -1,11 +1,11 @@
 ---
 name: wait-ai-pr-review
-description: git-create-pull-request 手順 11〜12 のレビュー依頼後、Copilot/Codex の応答完了（またはタイムアウト）をバックグラウンド監視し、完了時に review-comments-evaluate を自動起動する。create-pr 手順 13 から委譲される。Codex usage limits 時は partial evaluate。「評価待ちなし」「evaluate しない」「review wait しない」でスキップ。
+description: git-create-pull-request 手順 11〜12 のレビュー依頼後、Codex の応答完了（またはタイムアウト）をバックグラウンド監視し、完了時に review-comments-evaluate を自動起動する。create-pr 手順 13 から委譲される。Codex usage limits 時は partial evaluate。「評価待ちなし」「evaluate しない」「review wait しない」でスキップ。
 ---
 
 # AI PR レビュー完了待ち → evaluate 自動起動
 
-`git-create-pull-request` 手順 11（reviewer 追加）・手順 12（Codex 向けコメント）でレビュー依頼したあと、GitHub 上の Copilot / Codex 応答が落ち着くまで **非ブロッキング**で監視し、完了またはタイムアウト時に [`review-comments-evaluate`](../review-comments-evaluate/SKILL.md) へ委譲する。
+`git-create-pull-request` 手順 11（基準時刻の記録）・手順 12（Codex 向けコメント）でレビュー依頼したあと、GitHub 上の Codex 応答が落ち着くまで **非ブロッキング**で監視し、完了またはタイムアウト時に [`review-comments-evaluate`](../review-comments-evaluate/SKILL.md) へ委譲する。
 
 **入口は `git-create-pull-request` 手順 13 のみ**。`git-reflect-after-commit` は create-pr 経由で間接的に ON（二重起動しない）。
 
@@ -37,7 +37,6 @@ description: git-create-pull-request 手順 11〜12 のレビュー依頼後、C
 ```
 完了 =
   elapsed >= MIN_WAIT
-  AND Copilot reviewed あり（substantive または no_issues、SINCE 以降）
   AND (
     Codex reviewed あり（substantive または no_issues）
     OR Codex が limit/connect を返却済み & quiet 満了 & Codex terminal 後 300s 経過
@@ -45,6 +44,8 @@ description: git-create-pull-request 手順 11〜12 のレビュー依頼後、C
   )
   AND 直近 QUIET_SEC 間に AI レビュワーから新規イベントなし
 ```
+
+Copilot にはレビューを依頼しないため、完了条件に Copilot は含めない（#2555）。人が手動で Copilot を呼んだ場合、そのイベントは quiet 判定にだけ使う。
 
 **reviewed（レビュー完了）** — substantive に加え、次も完了として数える（[`review-comments-evaluate`](../review-comments-evaluate/SKILL.md) では RC スキップ対象のまま）:
 
@@ -57,7 +58,7 @@ description: git-create-pull-request 手順 11〜12 のレビュー依頼後、C
 - `create a Codex account and connect` / `To use Codex here`
 - `@copilot @codex review` で始まる依頼コメント（旧手順 12・後方互換）
 - `@codex この PR の Files changed をコードレビュー` で始まる依頼コメント（手順 12）
-- `@copilot この PR の Files changed をコードレビュー` で始まる依頼コメント（手順 12・2 行固定文の 2 行目）
+- `@copilot この PR の Files changed をコードレビュー` で始まる依頼コメント（旧手順 12 の 2 行目・後方互換）
 - Copilot の承知返信（書き方確認・次回厳守のみでコード未言及、`acknowledgment` カテゴリ）
 
 **レビュワー login**: `copilot` / `codex` / `chatgpt-codex` を部分一致（`Copilot` issue コメントも Copilot 扱い）。
@@ -102,11 +103,10 @@ description: git-create-pull-request 手順 11〜12 のレビュー依頼後、C
 ユーザーへ次を伝える（evaluate 結果はまだない）:
 
 - PR 番号・`REVIEW_REQUEST_SINCE`
-- **Copilot 実質レビュー typical**: 依頼後 4〜5 分
-- **evaluate 自動起動の目安**（Copilot 完了 ≠ 即 evaluate）:
-  - Codex substantive あり: Copilot 完了後 **quiet 2 分**
-  - Codex limits/connect のみ: Copilot 完了後 **quiet 2 分** かつ **terminal 後 5 分**
-  - Codex 無応答: 依頼から **最大 12 分**
+- **evaluate 自動起動の目安**（依頼から最短 3 分）:
+  - Codex substantive / no_issues あり: Codex の最後の応答から **quiet 2 分**
+  - Codex limits/connect のみ: **quiet 2 分** かつ **terminal 後 5 分**
+  - Codex 無応答: 依頼から **12 分**
 - **全体タイムアウト**: 20 分
 - Codex limits 時は **partial evaluate** があり得る旨
 - evaluate 自動起動時は **`documents/レビューコメント/review-<slug>.md` 追記および手順 4a（自動修正）まで**行う（チャット要約のみでは完了しない）。slug は [review-doc-path.md](../review-comments-evaluate/references/review-doc-path.md) に従う
