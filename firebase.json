@@ -76,6 +76,11 @@
           "type": 301
         },
         {
+          "source": "/shoplist/",
+          "destination": "/shoplist",
+          "type": 301
+        },
+        {
           "source": "/community/:account",
           "destination": "/c/:account",
           "type": 301
