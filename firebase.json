@@ -103,6 +103,16 @@
           "region": "asia-northeast1"
         },
         {
+          "source": "/shoplist",
+          "function": "handleShopListSeoRequest",
+          "region": "asia-northeast1"
+        },
+        {
+          "source": "/s/**",
+          "function": "handleShopSeoRequest",
+          "region": "asia-northeast1"
+        },
+        {
           "source": "/manage/event/**",
           "function": "handleManageOgpRequest",
           "region": "asia-northeast1"
