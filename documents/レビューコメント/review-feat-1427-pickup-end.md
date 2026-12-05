@@ -10,6 +10,9 @@
 | [x] | RC-4 | 4799768572 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | 予約申請後の受取時刻の変更・削除を Security Rules で拒否し、Rules テストを追加する<br>`common/src/schemas/Event.ts:143`（`firestore.rules` の events 更新条件）<br>セキュリティで影響範囲の確認が必要なため自動修正の対象外 |
 | [x] | RC-5 | 4799781760 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | RC-4 と同じ指摘（Copilot）<br>`common/src/schemas/Event.ts:143`<br>下書き以外では受取時刻の変更・削除を Rules で拒否し、テストを追加する |
 | [x] | RC-6 | 4799781801 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 👤 UX | 🔧 微修正 | S | 申請中にも「お店が承認した受取時刻」と表示される<br>`base/src/locales/messages/ja.ts:590`<br>承認状態に依存しない「※予約申請後は受取時刻を変更できません。」に変更 |
+| [x] | RC-7 | 4808561113 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | S | 受取時刻が未指定のときは開始日時を受取時刻に使うので、開始日時も申請後に固定すべき<br>`firestore.rules:188`<br>固定する欄に `event_start_datetime` を追加。コミュマネ画面は下書き以外で readonly 済み |
+| [x] | RC-8 | 4808561125 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | 承認済みイベントを下書きへ戻すと、次の更新で受取時刻を変えられる（固定の迂回）<br>`firestore.rules:197`<br>下書きへ戻せるのは店舗の予約却下（申請中 → 下書き）だけにし、複数回更新の Rules テストを追加 |
+| [x] | RC-9 | 6199891242 | 👌 修正不要 | — | — | 📝 その他 | — | — | Copilot のレビュー概要（目次）<br>新規の指摘は RC-7・RC-8、残りの 1 件は対応済みの RC-5 |
 
 ---
 
@@ -203,7 +206,7 @@ Persistence rules still allow pickup times to be changed or deleted after reserv
 
 **想定工数**: M
 
-**判断理由**: 指摘は妥当（画面の readonly だけでは申請後の書き換えを防げない）。ただし Rules の変更は、主催者・サポーター・店舗の既存の更新経路（`updateEvent` の全フィールド書き戻しを含む）への影響確認が必要なため、自動修正の対象外として人の判断を待つ。既存の `event_deadline_datetime` も同様に Rules で固定されていない点も合わせて判断が必要。 → ユーザーの指示（2026-12-05）で対応。下書き以外ではコミュマネの変更・削除を拒否し、店舗は常に変更不可、運営は修正のため対象外とした（`firestore.rules` の `eventApplyFixedFieldsManagerWriteValid` / `eventApplyFixedFieldsUnchanged`）。全フィールド書き戻しでも値が同じなら差分に出ないため既存の更新経路は通る。Rules テスト `tests/firestore-rules/src/eventApplyFixedFields.test.ts` を追加。
+**判断理由**: 指摘は妥当（画面の readonly だけでは申請後の書き換えを防げない）。ただし Rules の変更は、主催者・サポーター・店舗の既存の更新経路（`updateEvent` の全フィールド書き戻しを含む）への影響確認が必要なため、自動修正の対象外として人の判断を待つ。既存の `event_deadline_datetime` も同様に Rules で固定されていない点も合わせて判断が必要。 → ユーザーの指示（2026-12-05）で対応。下書き以外ではコミュマネの変更・削除を拒否し、店舗は常に変更不可、運営は修正のため対象外とした（`firestore.rules` の `eventApplyFixedFieldsManagerWriteValid` / `eventApplyFixedFieldsUnchanged`）。全フィールド書き戻しでも値が同じなら差分に出ないため既存の更新経路は通る。Rules テスト `tests/firestore-rules/src/eventApplyFixedFields.test.ts` を追加。（その後 RC-8 の対応で、店舗も下書きのあいだは変更できるように改めた）
 
 ---
 
@@ -276,3 +279,101 @@ Persistence rules still allow pickup times to be changed or deleted after reserv
 **想定工数**: S
 
 **判断理由**: 申請中（承認前）にも表示されるため、承認済みと読める文言は誤り。修正方針が一意で工数 S のため手順 4a で自動修正した。
+
+## 評価セッション（2026-12-05 11:50・review-comments-evaluate auto）
+
+- **評価日時**: 2026-12-05 11:50 JST
+- **評価者**: Claude Code（`/review-comments-evaluate` auto モード）
+- **ブランチ名**: `feat/1427-pickup-end`
+- **PR**: [#2539](https://github.com/nijuniinc/bokudeli-event-new/pull/2539)
+- **対象**: 2026-12-05T02:34:38Z 以降のコメント（Rules 追加 7e7ce90da へのレビュー）
+- **Outdated 除外件数**: 0
+- **レビュー非該当スキップ件数**: 3（依頼コメント・Codex のレビュー受付「重大な問題なし」・Copilot の作業結果コメント）
+- **重複除外**: なし
+- **手順 4a 自動修正**: なし。RC-7・RC-8 はセキュリティ項目だが、ユーザーの指示（2026-12-05「Rules での固定を進めて」）の範囲で固定の抜け道を塞ぐ修正のため対応した
+
+### RC 一覧（サマリ）
+
+| 対応 | RC | GitHub id | 評価 | ステータス | PRスコープ | ラベル | 種別 | 工数 | 要約 |
+|:----:|:---|:---|:---|:---|:---|:---|:---|:---|:---|
+| [x] | RC-7 | 4808561113 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | S | 受取時刻が未指定のときは開始日時を受取時刻に使うので、開始日時も申請後に固定すべき<br>`firestore.rules:188`<br>固定する欄に `event_start_datetime` を追加。コミュマネ画面は下書き以外で readonly 済み |
+| [x] | RC-8 | 4808561125 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | 承認済みイベントを下書きへ戻すと、次の更新で受取時刻を変えられる（固定の迂回）<br>`firestore.rules:197`<br>下書きへ戻せるのは店舗の予約却下（申請中 → 下書き）だけにし、複数回更新の Rules テストを追加 |
+| [x] | RC-9 | 6199891242 | 👌 修正不要 | — | — | 📝 その他 | — | — | Copilot のレビュー概要（目次）<br>新規の指摘は RC-7・RC-8、残りの 1 件は対応済みの RC-5 |
+
+---
+
+**識別子**: RC-7（GitHub id: 4808561113）
+
+**レビュワー**: Copilot
+
+**指摘箇所**: `firestore.rules:188`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
+             return (resource == null && eventMinimumParticipantsCreateValid())
+                 || (resource != null && eventMinimumParticipantsManagerUpdateValid());
+         }
++        // 予約申請で確定し、以後は変えられない欄（#1427 受取時刻）。Functions は Admin SDK で書くので Rules の対象外
++        function eventApplyFixedKeys() {
++            return ['event_pickup_end_datetime'];
+```
+
+**レビュワーのコメント（原文）**:
+
+[must] 未指定のイベントでは `getEventPickupEndDatetime` が開始日時を受取時刻として使うため、コミュマネや店舗が SDK で開始日時だけを更新すると、申請・承認後でも配送時刻が変わります。未指定の場合は開始日時も固定対象に含め、実際に配送に使う時刻を保護してください。この更新を拒否する Rules テストも追加してください。
+
+**コメント要約**: 受取時刻が未指定のときは開始日時を受取時刻に使うので、開始日時も申請後に固定すべき<br>`firestore.rules:188`<br>固定する欄に `event_start_datetime` を追加。コミュマネ画面は下書き以外で readonly 済み
+
+**評価**: 🚨 必須修正
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 🔒 セキュリティ
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: 指摘は妥当。コミュマネの画面（`EventBasicInfoCard.vue`）は下書き以外で開始日時を readonly にしており、クライアントで下書き以外のときに開始日時を書く箇所も無いため、指定の有無にかかわらず `event_start_datetime` を固定する欄に加えた（未指定のときだけ固定する条件より単純で、画面の挙動とも一致する）。Rules テストは固定する欄ごとの `describe.each` に開始日時を追加した。
+
+---
+
+**識別子**: RC-8（GitHub id: 4808561125）
+
+**レビュワー**: Copilot
+
+**指摘箇所**: `firestore.rules:197`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++        }
++        // コミュマネは下書きのときだけ変更・削除できる（下書きから予約申請へ切り替える書き込みも含む）
++        function eventApplyFixedFieldsManagerWriteValid() {
++            return resource == null
++                || resource.data.get('event_status', {}).get('value', null) == 'in_draft'
++                || eventApplyFixedFieldsUnchanged();
+```
+
+**レビュワーのコメント（原文）**:
+
+[must] コミュマネは承認済みイベントを受取時刻を変えずに `in_draft` へ戻し、次の更新で受取時刻を変更できるため、申請後の固定を迂回できます。店舗の正規の予約却下（`applying_reservation` → `in_draft`）は維持しつつ、コミュマネ・店舗双方のステータス遷移を制限し、承認後に下書きを経由して固定を解除できないようにしてください。複数回の更新による迂回を検証する Rules テストも追加してください。
+
+**コメント要約**: 承認済みイベントを下書きへ戻すと、次の更新で受取時刻を変えられる（固定の迂回）<br>`firestore.rules:197`<br>下書きへ戻せるのは店舗の予約却下（申請中 → 下書き）だけにし、複数回更新の Rules テストを追加
+
+**評価**: 🚨 必須修正
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 🔒 セキュリティ
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: M
+
+**判断理由**: 指摘は妥当。クライアントで下書きへ戻す書き込みは店舗の予約却下（`partner/src/pages/order/[eventId].vue`、申請中 → 下書き）だけで、コミュマネは戻さない。そこで下書き以外から下書きへ戻す書き込みを、コミュマネは常に拒否し、店舗は申請中からだけ許可した（`eventStatusResetToDraft`）。あわせて、店舗が自分のコミュニティで作るイベントの編集画面（`partner/src/pages/events/create.vue`）が下書きで開始日時と注文期限を書き換えるため、店舗も下書きのあいだは固定する欄を変更できるようにした。Rules テストに、コミュマネ・店舗の下書きへの戻しと、却下後にコミュマネが指定し直す流れを追加した。
