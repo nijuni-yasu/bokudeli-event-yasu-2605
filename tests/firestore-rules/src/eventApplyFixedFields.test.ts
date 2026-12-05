@@ -11,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import { deleteField, Timestamp } from 'firebase/firestore'
 
 /**
- * 予約申請で確定し、以後は変えられない欄（#1427 受取時刻。未指定のときに受取時刻として使う開始日時も含む）
+ * 予約申請で確定し、以後は変えられない欄（#1427 受取時刻。未指定のときに受取時刻として使う開始日時と、店舗の更新権限の判定に使う partner_id も含む）
  * 下書きのときだけコミュマネ・店舗が変更・削除できる。承認前の状態（下書き・申請中）へ戻せるのは店舗の予約却下（申請中 → 下書き）だけ。
  * 運営（support）は修正のため対象外。
  */
@@ -192,6 +192,30 @@ describe('予約申請後に固定する欄の firestore rules', () => {
       await seedEvent('applying_reservation', { event_pickup_end_datetime: original })
       await assertSucceeds(eventRef(PARTNER).update({ event_status: { value: 'in_draft' } }))
       await assertSucceeds(eventRef(MANAGER).update({ event_pickup_end_datetime: changed }))
+    })
+  })
+
+  describe('partner_id（店舗の更新権限の判定に使う）', () => {
+    it('下書きではコミュマネが変更できる（お店の選び直し）', async () => {
+      await seedEvent('in_draft', {})
+      await assertSucceeds(eventRef(MANAGER).update({ partner_id: 'partner-2' }))
+    })
+
+    it('予約申請中はコミュマネが変更できない', async () => {
+      await seedEvent('applying_reservation', {})
+      await assertFails(eventRef(MANAGER).update({ partner_id: MANAGER }))
+    })
+
+    it('申請後に partner_id を自分に差し替えて店舗として下書きへ戻し、受取時刻を変える更新はすべて拒否される', async () => {
+      await seedEvent('applying_reservation', { event_pickup_end_datetime: original })
+      await assertFails(eventRef(MANAGER).update({ partner_id: MANAGER }))
+      await assertFails(eventRef(MANAGER).update({ event_status: { value: 'in_draft' } }))
+      await assertFails(eventRef(MANAGER).update({ event_pickup_end_datetime: changed }))
+    })
+
+    it('予約承認後は店舗も変更できない', async () => {
+      await seedEvent('accepting_order', {})
+      await assertFails(eventRef(PARTNER).update({ partner_id: 'partner-2' }))
     })
   })
 })

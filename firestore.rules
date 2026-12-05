@@ -184,9 +184,10 @@ service cloud.firestore {
                 || (resource != null && eventMinimumParticipantsManagerUpdateValid());
         }
         // 予約申請で確定し、以後は変えられない欄（#1427 受取時刻）。Functions は Admin SDK で書くので Rules の対象外。
-        // 受取時刻が未指定のときは開始日時を受取時刻に使うので、開始日時も含める
+        // 受取時刻が未指定のときは開始日時を受取時刻に使うので、開始日時も含める。
+        // partner_id は店舗の更新権限の判定に使うため、申請後に差し替えて店舗として固定を外せないよう含める
         function eventApplyFixedKeys() {
-            return ['event_start_datetime', 'event_pickup_end_datetime'];
+            return ['partner_id', 'event_start_datetime', 'event_pickup_end_datetime'];
         }
         function eventStatusValue(data) {
             return data.get('event_status', {}).get('value', null);
