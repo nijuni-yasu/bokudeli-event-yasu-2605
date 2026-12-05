@@ -27,7 +27,7 @@ const pickupEnd = computed(() => getEventPickupEndDatetime(event.value))
 
 const formatWindow = (end: number): string => convertToDuration(end - PICKUP_WINDOW_MILLIS, end)
 
-type PickupItem = { title: string; value: number }
+type PickupItem = { title: string; value: number; subtitle?: string }
 
 const items = computed<PickupItem[]>(() => {
   const start = event.value.event_start_datetime
@@ -50,18 +50,21 @@ const items = computed<PickupItem[]>(() => {
     values.sort((a, b) => a - b)
   }
   return values.map((value) => {
-    const params = {
+    const title = $t('shop_notice.pick_up_time_option', {
       start: convertToTimeString(value - PICKUP_WINDOW_MILLIS),
       end: convertToTimeString(value),
-    }
-    return {
-      value,
-      title:
-        value === start
-          ? $t('shop_notice.pick_up_time_option_default', params)
-          : $t('shop_notice.pick_up_time_option', params),
-    }
+    })
+    // 初期値（イベント開始時刻に届け終わる枠）だけ、プルダウンの 2 行目で意味を添える
+    return value === start
+      ? { value, title, subtitle: $t('shop_notice.pick_up_time_option_default_subtitle') }
+      : { value, title }
   })
+})
+
+/** プルダウンの行に subtitle を渡す（選択欄には title だけを表示する） */
+const itemProps = (item: PickupItem): { title: string; subtitle?: string } => ({
+  title: item.title,
+  subtitle: item.subtitle,
 })
 
 const selected = computed<number>({
@@ -74,11 +77,20 @@ const selected = computed<number>({
 
 const windowText = computed(() => formatWindow(pickupEnd.value))
 
-const hint = computed(() =>
-  isEventPickupEndSpecified(event.value)
-    ? $t('shop_notice.pick_up_time_hint_specified', { window: windowText.value })
-    : $t('shop_notice.pick_up_time_hint', { window: windowText.value }),
-)
+const hint = computed(() => {
+  if (!isEventPickupEndSpecified(event.value)) {
+    return $t('shop_notice.pick_up_time_hint', { window: windowText.value })
+  }
+  // 指定した受取時刻を、イベント開始時刻に届け終わる受取枠と比べて伝える
+  const start = event.value.event_start_datetime
+  const defaultWindow = $t('shop_notice.pick_up_time_option', {
+    start: convertToTimeString(start - PICKUP_WINDOW_MILLIS),
+    end: convertToTimeString(start),
+  })
+  return pickupEnd.value < start
+    ? $t('shop_notice.pick_up_time_hint_earlier', { window: windowText.value, defaultWindow })
+    : $t('shop_notice.pick_up_time_hint_later', { window: windowText.value, defaultWindow })
+})
 </script>
 
 <template>
@@ -86,6 +98,7 @@ const hint = computed(() =>
     v-if="isDraft"
     v-model="selected"
     :items="items"
+    :item-props="itemProps"
     :label="$t('shop_notice.pick_up_time')"
     :prepend-inner-icon="mdiHandExtendedOutline"
     :disabled="shop == null"
