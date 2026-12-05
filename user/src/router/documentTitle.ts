@@ -2,13 +2,16 @@ import type { RouteLocationNormalized } from 'vue-router'
 import { getI18n } from '@shokujii/base/plugins/i18n/index.js'
 import { useCommunityStore } from '@shokujii/base/stores/community.js'
 import { useEventStore } from '@shokujii/base/stores/event.js'
+import { useShopListStore } from '@shokujii/base/stores/shopList.js'
 import {
   DEFAULT_DOCUMENT_TITLE,
   formatDocumentTitle,
   isCommunityListPath,
+  isShopListPath,
   parseCommunityAccountFromPath,
   parseErrorCodeFromRoute,
   parseEventIdFromPath,
+  parseShopIdFromPath,
 } from './documentTitleHelpers.js'
 
 export { DEFAULT_DOCUMENT_TITLE, formatDocumentTitle } from './documentTitleHelpers.js'
@@ -23,6 +26,24 @@ export const resolveDocumentTitle = async (to: RouteLocationNormalized): Promise
   if (isCommunityListPath(to.path)) {
     const t = getI18n().global.t as (key: string) => string
     return formatDocumentTitle(t('communitylist.page_title'))
+  }
+
+  if (isShopListPath(to.path)) {
+    const t = getI18n().global.t as (key: string) => string
+    return formatDocumentTitle(t('shoplist.page_title'))
+  }
+
+  const shopId = parseShopIdFromPath(to.path)
+  if (shopId != null) {
+    try {
+      const shops = await useShopListStore([]).getLoadedShops(3000)
+      const shopName = shops.find((s) => s.shop_id === shopId)?.shop_name ?? ''
+      if (shopName !== '') {
+        return formatDocumentTitle(shopName)
+      }
+    } catch {
+      // fall through to default title
+    }
   }
 
   const eventId = parseEventIdFromPath(to.path)

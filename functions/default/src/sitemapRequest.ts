@@ -3,6 +3,8 @@ import type { HttpsFunction } from 'firebase-functions/v2/https'
 import { createModuleLogger } from './utils/logger.js'
 import { resolveRequestSite } from './utils/resolveRequestSite.js'
 import { getPublicCommunitiesForSitemap, getPublicEventsForSitemap } from './stores/seoSitemap.js'
+import { getPublicShopsForSeo } from './stores/seoShop.js'
+import { getShopPageUrl } from './seo/prerenderShop.js'
 import { buildSitemapXml, formatSitemapLastmod, type SitemapUrlEntry } from './seo/sitemap.js'
 
 const logger = createModuleLogger('sitemapRequest')
@@ -13,8 +15,13 @@ const buildSitemapEntries = (
   site: string,
   communities: Awaited<ReturnType<typeof getPublicCommunitiesForSitemap>>,
   events: Awaited<ReturnType<typeof getPublicEventsForSitemap>>,
+  shops: Awaited<ReturnType<typeof getPublicShopsForSeo>>,
 ): SitemapUrlEntry[] => {
-  const entries: SitemapUrlEntry[] = [{ loc: `${site}/` }, { loc: `${site}/communitylist` }]
+  const entries: SitemapUrlEntry[] = [
+    { loc: `${site}/` },
+    { loc: `${site}/communitylist` },
+    { loc: `${site}/shoplist` },
+  ]
 
   for (const community of communities) {
     entries.push({
@@ -27,6 +34,13 @@ const buildSitemapEntries = (
     entries.push({
       loc: `${site}/c/${event.communityAccount.toLowerCase()}/e/${event.eventId}`,
       lastmod: formatSitemapLastmod(event.updatedAtMillis),
+    })
+  }
+
+  for (const shop of shops) {
+    entries.push({
+      loc: getShopPageUrl(site, shop.shopId),
+      lastmod: formatSitemapLastmod(shop.updatedAtMillis),
     })
   }
 
@@ -46,8 +60,12 @@ export const handleSitemapRequest: HttpsFunction = https.onRequest(
     }
 
     try {
-      const [communities, events] = await Promise.all([getPublicCommunitiesForSitemap(), getPublicEventsForSitemap()])
-      const entries = buildSitemapEntries(site, communities, events)
+      const [communities, events, shops] = await Promise.all([
+        getPublicCommunitiesForSitemap(),
+        getPublicEventsForSitemap(),
+        getPublicShopsForSeo(),
+      ])
+      const entries = buildSitemapEntries(site, communities, events, shops)
       const xml = buildSitemapXml(entries)
 
       res

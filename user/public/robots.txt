@@ -2,6 +2,8 @@ User-agent: *
 Allow: /
 Allow: /c/
 Allow: /communitylist
+Allow: /shoplist
+Allow: /s/
 Disallow: /manage/
 Disallow: /chat/
 Disallow: /c/*/invites

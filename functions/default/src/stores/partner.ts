@@ -9,6 +9,9 @@ import { PartnerMenu } from '@shokujii/common/schemas/PartnerMenu.js'
 import { PartnerOption } from '@shokujii/common/schemas/PartnerOption.js'
 import { PartnerShop } from '@shokujii/common/schemas/PartnerShop.js'
 import { Event } from '@shokujii/common/schemas/Event.js'
+import { createModuleLogger } from '../utils/logger.js'
+
+const logger = createModuleLogger('partnerStore')
 
 class PartnerMenuConverter implements FirestoreDataConverter<PartnerMenu> {
   toFirestore(order: PartnerMenu): DocumentData {
@@ -192,4 +195,27 @@ export const getEventPartnerShop = async (
     .withConverter(new PartnerShopConverter())
   const snapshot = await (transaction === undefined ? shopRef.get() : transaction.get(shopRef))
   return snapshot.data()
+}
+
+export type ApprovedPartnerShopEntry = {
+  shop: PartnerShop
+  /** ドキュメントの最終更新日時（epoch ms）。PartnerShop.updatedAt は読み込んだ時刻になるため別に返す */
+  updateTimeMillis: number
+}
+
+/** 承認済みの店舗をすべて返す。スキーマに合わない店舗は警告ログを出して除く（1 店舗の不備で全体を失敗させない） */
+export const getApprovedPartnerShops = async (): Promise<ApprovedPartnerShopEntry[]> => {
+  const snapshot = await getFirestore()
+    .collectionGroup('shops')
+    .where('is_approved', '==', true)
+    .withConverter(new PartnerShopConverter())
+    .get()
+  return snapshot.docs.flatMap((doc) => {
+    try {
+      return [{ shop: doc.data(), updateTimeMillis: doc.updateTime.toMillis() }]
+    } catch (error) {
+      logger.warn('Skipped partner shop that does not match the schema', { path: doc.ref.path, error })
+      return []
+    }
+  })
 }

@@ -392,6 +392,8 @@ export default {
       '開催日時またはお店を変更したため、指定していた受取時刻と注文期限を取り消しました。「店舗への連絡事項」で指定し直してください。',
     pickup_end_cleared:
       '開催日時またはお店を変更したため、指定していた受取時刻を取り消しました。「店舗への連絡事項」で受取時刻を指定し直してください。',
+    initial_shop_unavailable: '選んだお店は、この場所・日時では注文できません。別のお店を選んでください。',
+    initial_shop_not_found: '選んだお店は現在選べません。別のお店を選んでください。',
     shop_list_loading: '店舗一覧を読み込み中です。しばらくしてから再度お試しください。',
     shop_not_deliverable_before_save:
       '開催場所と開催日時に対して、選択中の店舗は配達・営業条件を満たしていません。店舗を選び直してください。',
@@ -468,6 +470,12 @@ export default {
     },
     orderable_start_times: '注文できる開始時刻：{times}',
     unavailable_pickup_window_hint: '受取時間帯（開始時刻の30分前〜開始時刻）が営業時間に重なれば注文できます',
+  },
+  shop_card: {
+    distance: '距離',
+    distance_value: '{distance}km',
+    undeliverable: '配達エリア外',
+    undeliverable_hint: '入力した郵便番号の場所には配達できません',
   },
   menu_status: {
     limit_per_event: '限定 {0} 食',

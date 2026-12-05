@@ -10,6 +10,24 @@ const COMMUNITY_LIST_PATH_PREFIX = '/communitylist'
 export const isCommunityListPath = (path: string): boolean =>
   path === COMMUNITY_LIST_PATH_PREFIX || path.startsWith(`${COMMUNITY_LIST_PATH_PREFIX}/`)
 
+const SHOP_LIST_PATH = '/shoplist'
+const SHOP_PATH_PATTERN = /^\/s\/([^/]+)\/?$/
+
+export const isShopListPath = (path: string): boolean => path === SHOP_LIST_PATH || path === `${SHOP_LIST_PATH}/`
+
+export const parseShopIdFromPath = (path: string): string | null => {
+  const match = path.match(SHOP_PATH_PATTERN)
+  if (match?.[1] == null) {
+    return null
+  }
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    // 不正なパーセントエンコードは店舗ページとして扱わない
+    return null
+  }
+}
+
 export const parseEventIdFromPath = (path: string): string | null => {
   const match = path.match(EVENT_PATH_PATTERN)
   return match?.[1] ?? null

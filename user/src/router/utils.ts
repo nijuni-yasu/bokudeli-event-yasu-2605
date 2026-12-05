@@ -2,6 +2,10 @@ export const getUrlFromPath = (path: string) => `https://${import.meta.env.VITE_
 
 export const getHomePath = () => '/'
 export const getCommunityListPath = () => '/communitylist'
+export const getShopListPath = () => '/shoplist'
+export const getShopPath = (shopId: string) => `/s/${encodeURIComponent(shopId)}`
+/** 店舗ページの「このお店でイベントを作成する」の行き先。ログイン必須（/manage 配下）で、ここでコミュニティを決める */
+export const getShopEventCreatePath = (shopId: string) => ({ path: '/manage/newevent', query: { shop_id: shopId } })
 export const getCommunityPath = (communityAccount: string) => `/c/${communityAccount}`
 export const getEventPath = (communityAccount: string, eventId: string) => `/c/${communityAccount}/e/${eventId}`
 export const getEventMembersPath = (communityAccount: string, eventId: string): string =>
@@ -24,6 +28,11 @@ export const getOrdersPathAfterOrder = ({
 export const getChatPath = (roomId?: string) => (roomId != null && roomId !== '' ? `/chat/${roomId}` : '/chat')
 export const getReceiptPath = (eventId: string, stripeId: string) => `/receipt?eventId=${eventId}&stripeId=${stripeId}`
 export const getEventCreatePath = (communityAccount: string) => `/manage/community/${communityAccount}/newevent`
+/** 店舗を選んだ状態でイベント作成を始める（店舗ページから。#963） */
+export const getEventCreateWithShopPath = (communityAccount: string, shopId: string) => ({
+  path: getEventCreatePath(communityAccount),
+  query: { shop_id: shopId },
+})
 export const getEventEditPath = (eventId: string) => `/manage/event/${eventId}/settings`
 export const getEventEditBasicPath = (eventId: string) => `/manage/event/${eventId}/settings?step=1`
 export const getEventEditShopNoticePath = (eventId: string) => `/manage/event/${eventId}/settings?step=5`

@@ -5,6 +5,7 @@ import {
   distanceKmBetween,
   getDeliverablePartnerShopsSorted,
   getPartnerShopsWithAvailability,
+  getPublicShopList,
   isPartnerShopIdDeliverableAt,
 } from './partnerShopDeliverable.js'
 
@@ -171,5 +172,65 @@ describe('getPartnerShopsWithAvailability', () => {
       makeShop('closed', 35.681236, 139.767125, { shop_time: closedAll }),
     ])
     expect(list.map((s) => s.shop_id)).toEqual(['ok'])
+  })
+})
+
+describe('getPublicShopList', () => {
+  // 東京駅から北へ約 1.1 km / 4.4 km、大阪駅付近（配達圏外）
+  const near = () => makeShop('near', 35.691236, 139.767125, { shop_name: 'い' })
+  const middle = () => makeShop('middle', 35.721236, 139.767125, { shop_name: 'あ' })
+  const osaka = () => makeShop('osaka', 34.693738, 135.502165, { shop_name: 'う' })
+
+  it('店舗が無ければ空配列', () => {
+    expect(getPublicShopList(tokyoStation, null)).toEqual([])
+  })
+
+  it('未承認・閉店の店舗は含めない', () => {
+    const list = getPublicShopList(null, [
+      makeShop('notApproved', 35.681236, 139.767125, { is_approved: false }),
+      makeShop('notOpen', 35.681236, 139.767125, { is_open: false }),
+    ])
+    expect(list).toEqual([])
+  })
+
+  it('開催地が無いときは判定せず、〒100-0001 から近い順に並べる（距離は返さない）', () => {
+    const noLocation = makeShop('noLocation', 35.681236, 139.767125, { shop_address_latitude: undefined })
+    const list = getPublicShopList(null, [noLocation, osaka(), middle(), near()])
+    expect(list.map((s) => s.shop_id)).toEqual(['near', 'middle', 'osaka', 'noLocation'])
+    expect(list.every((s) => s.distance == null && s.is_deliverable == null)).toBe(true)
+  })
+
+  it('距離が同じ店舗は店舗名順に並べる', () => {
+    const b = makeShop('b', 35.691236, 139.767125, { shop_name: 'び' })
+    const a = makeShop('a', 35.691236, 139.767125, { shop_name: 'あ' })
+    expect(getPublicShopList(null, [b, a]).map((s) => s.shop_id)).toEqual(['a', 'b'])
+  })
+
+  it('開催地があるときは配達できる店舗が先、近い順。営業日・営業時間は見ない', () => {
+    const closedAll: PartnerShop['shop_time'] = Array.from({ length: 7 }, () => ({
+      is_open: false,
+      time_start: 0,
+      time_end: 0,
+      time_start2: null,
+      time_end2: null,
+    }))
+    const closedNear = makeShop('closedNear', 35.691236, 139.767125, { shop_time: closedAll })
+    const list = getPublicShopList(tokyoStation, [osaka(), middle(), closedNear])
+    expect(list.map((s) => [s.shop_id, s.is_deliverable])).toEqual([
+      ['closedNear', true],
+      ['middle', true],
+      ['osaka', false],
+    ])
+    expect(list[0]?.distance).toBeGreaterThan(1)
+    expect(list[0]?.distance).toBeLessThan(1.2)
+  })
+
+  it('緯度経度が無い店舗は距離不明・配達不可として最後に並べる', () => {
+    const noLocation = makeShop('noLocation', 35.681236, 139.767125, { shop_address_latitude: undefined })
+    const list = getPublicShopList(tokyoStation, [noLocation, near()])
+    expect(list.map((s) => [s.shop_id, s.distance == null, s.is_deliverable])).toEqual([
+      ['near', false, true],
+      ['noLocation', true, false],
+    ])
   })
 })

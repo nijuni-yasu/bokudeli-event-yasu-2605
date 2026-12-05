@@ -5,15 +5,18 @@ import {
   DEFAULT_DOCUMENT_TITLE,
   formatDocumentTitle,
   isCommunityListPath,
+  isShopListPath,
   parseCommunityAccountFromPath,
   parseErrorCodeFromRoute,
   parseEventIdFromPath,
+  parseShopIdFromPath,
 } from '@/router/documentTitleHelpers.js'
 
 vi.mock('@shokujii/base/plugins/i18n/index.js', () => ({
   getI18n: vi.fn(() => ({
     global: {
-      t: (key: string) => (key === 'communitylist.page_title' ? 'コミュニティ一覧' : key),
+      t: (key: string) =>
+        ({ 'communitylist.page_title': 'コミュニティ一覧', 'shoplist.page_title': '飲食店一覧' })[key] ?? key,
     },
   })),
 }))
@@ -24,6 +27,12 @@ vi.mock('@shokujii/base/stores/community.js', () => ({
 
 vi.mock('@shokujii/base/stores/event.js', () => ({
   useEventStore: vi.fn(),
+}))
+
+vi.mock('@shokujii/base/stores/shopList.js', () => ({
+  useShopListStore: vi.fn(() => ({
+    getLoadedShops: vi.fn(async () => [{ shop_id: 'shop1', shop_name: 'カレーの店' }]),
+  })),
 }))
 
 import { resolveDocumentTitle } from '@/router/documentTitle.js'
@@ -85,5 +94,25 @@ describe('documentTitle', () => {
     await expect(resolveDocumentTitle(createDocumentTitleRoute('/communitylist'))).resolves.toBe(
       formatDocumentTitle('コミュニティ一覧'),
     )
+  })
+
+  it('isShopListPath と parseShopIdFromPath は飲食店一覧・店舗ページだけに一致する', () => {
+    expect(isShopListPath('/shoplist')).toBe(true)
+    expect(isShopListPath('/shoplist/')).toBe(true)
+    expect(isShopListPath('/shoplists')).toBe(false)
+    expect(parseShopIdFromPath('/s/shop1')).toBe('shop1')
+    expect(parseShopIdFromPath('/s/shop1/')).toBe('shop1')
+    expect(parseShopIdFromPath('/s/shop1/menu')).toBeNull()
+    expect(parseShopIdFromPath('/shoplist')).toBeNull()
+  })
+
+  it('resolveDocumentTitle は飲食店一覧と店舗ページの名前を返す', async () => {
+    await expect(resolveDocumentTitle(createDocumentTitleRoute('/shoplist'))).resolves.toBe(
+      formatDocumentTitle('飲食店一覧'),
+    )
+    await expect(resolveDocumentTitle(createDocumentTitleRoute('/s/shop1'))).resolves.toBe(
+      formatDocumentTitle('カレーの店'),
+    )
+    await expect(resolveDocumentTitle(createDocumentTitleRoute('/s/unknown'))).resolves.toBe(DEFAULT_DOCUMENT_TITLE)
   })
 })
