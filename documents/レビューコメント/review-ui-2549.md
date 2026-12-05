@@ -79,3 +79,19 @@
 - **レビュー非該当スキップ件数**: 4 件（Copilot のレビュー概要「No open issues」、Copilot の依頼への返信「修正指摘はありません」、Codex のサマリと受領コメント）
 - **重複除外**: なし
 - **新規 RC なし**
+
+---
+
+## 評価セッション（2026-12-05 21:50・review-comments-evaluate auto）
+
+- **評価日時**: 2026-12-05 21:50 JST
+- **評価者**: Claude Code（`/review-comments-evaluate` auto）
+- **ブランチ名**: `ui/2549`
+- **PR**: #2550
+- **レビュー依頼時刻（since）**: 2026-12-05T12:41:49Z
+- **対象コミット**: `8c39ee633`（設定内容の一覧の見せ方と、削除・キャンセルのボタンの変更）
+- **partial**: Copilot はレビューしていない（依頼したユーザーの Copilot code review の利用枠が不足）。Codex は `8c39ee6336` を「Didn't find any major issues」で完了
+- **Outdated 除外件数**: 該当なし
+- **レビュー非該当スキップ件数**: 2 件（Copilot の利用枠不足の通知、Codex の受領コメント）
+- **重複除外**: なし
+- **新規 RC なし**
