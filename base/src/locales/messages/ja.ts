@@ -606,7 +606,7 @@ export default {
     deadline_date: '注文期限',
     deadline_date_hint: '※注文期限まで、イベント参加者は個別に「注文」と「キャンセル」を行うことができます。',
     deadline_time: '時刻',
-    deadline_option_shop: 'お店の注文期限どおり（{datetime}）',
+    deadline_option_shop_subtitle: '標準・お店が決めた注文期限です',
     deadline_hint_draft:
       '※注文期限まで、参加者は「注文」と「キャンセル」ができます。早めたい場合は日付を選んでください（予約申請の{days}日後より後、15分刻み）。',
     deadline_hint_specified:

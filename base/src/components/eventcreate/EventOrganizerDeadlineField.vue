@@ -52,28 +52,40 @@ const setOrganizerDeadline = (value: number | undefined): void => {
 const options = computed<number[]>(() => getOrganizerDeadlineOptions(shopDeadline.value, Date.now()))
 
 type SelectItem<T> = { title: string; value: T }
+type DateItem = SelectItem<string> & { subtitle?: string }
 
-const dateItems = computed<SelectItem<string>[]>(() => {
-  const items: SelectItem<string>[] = [
-    {
-      title: $t('shop_notice.deadline_option_shop', { datetime: convertToDatetimeWeekdayShort(shopDeadline.value) }),
-      value: SHOP_DEADLINE_VALUE,
-    },
-  ]
-  const seen = new Set<string>()
+/** 日付の選択肢。お店の注文期限（標準・一番遅い）を先頭に、早める日付を新しい順に並べる */
+const dateItems = computed<DateItem[]>(() => {
+  const dates = new Map<string, string>()
   for (const t of options.value) {
     const date = convertToDateString(t)
-    if (!seen.has(date)) {
-      seen.add(date)
-      items.push({ title: convertToDateWeekdayShort(t), value: date })
+    if (!dates.has(date)) {
+      dates.set(date, convertToDateWeekdayShort(t))
     }
   }
   const current = organizerDeadline.value
-  if (current != null && !seen.has(convertToDateString(current))) {
+  if (current != null && !dates.has(convertToDateString(current))) {
     // 範囲外になった指定も選択中として見せる（予約申請時にエラーで指定し直してもらう）
-    items.push({ title: convertToDateWeekdayShort(current), value: convertToDateString(current) })
+    dates.set(convertToDateString(current), convertToDateWeekdayShort(current))
   }
-  return items
+  // convertToDateString は yyyy-MM-dd なので文字列比較で日付順になる
+  const organizerItems = [...dates.entries()]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([value, title]) => ({ title, value }))
+  return [
+    {
+      title: convertToDatetimeWeekdayShort(shopDeadline.value),
+      value: SHOP_DEADLINE_VALUE,
+      subtitle: $t('shop_notice.deadline_option_shop_subtitle'),
+    },
+    ...organizerItems,
+  ]
+})
+
+/** プルダウンの行に subtitle を渡す（選択欄には title だけを表示する） */
+const dateItemProps = (item: DateItem): { title: string; subtitle?: string } => ({
+  title: item.title,
+  subtitle: item.subtitle,
 })
 
 const selectedDate = computed<string>({
@@ -141,6 +153,7 @@ const draftHint = computed(() =>
         <v-select
           v-model="selectedDate"
           :items="dateItems"
+          :item-props="dateItemProps"
           :label="$t('event_detail.deadline_date')"
           :prepend-inner-icon="mdiTimerSand"
           variant="outlined"
