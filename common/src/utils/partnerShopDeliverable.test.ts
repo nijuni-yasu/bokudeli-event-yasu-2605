@@ -193,10 +193,17 @@ describe('getPublicShopList', () => {
     expect(list).toEqual([])
   })
 
-  it('開催地が無いときは判定せず、店舗名順に並べる', () => {
-    const list = getPublicShopList(null, [osaka(), near(), middle()])
-    expect(list.map((s) => s.shop_id)).toEqual(['middle', 'near', 'osaka'])
+  it('開催地が無いときは判定せず、〒100-0001 から近い順に並べる（距離は返さない）', () => {
+    const noLocation = makeShop('noLocation', 35.681236, 139.767125, { shop_address_latitude: undefined })
+    const list = getPublicShopList(null, [noLocation, osaka(), middle(), near()])
+    expect(list.map((s) => s.shop_id)).toEqual(['near', 'middle', 'osaka', 'noLocation'])
     expect(list.every((s) => s.distance == null && s.is_deliverable == null)).toBe(true)
+  })
+
+  it('距離が同じ店舗は店舗名順に並べる', () => {
+    const b = makeShop('b', 35.691236, 139.767125, { shop_name: 'び' })
+    const a = makeShop('a', 35.691236, 139.767125, { shop_name: 'あ' })
+    expect(getPublicShopList(null, [b, a]).map((s) => s.shop_id)).toEqual(['a', 'b'])
   })
 
   it('開催地があるときは配達できる店舗が先、近い順。営業日・営業時間は見ない', () => {

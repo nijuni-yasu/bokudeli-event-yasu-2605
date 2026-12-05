@@ -196,9 +196,35 @@ export type PublicShopListAvailability = {
 }
 
 /**
+ * 飲食店一覧で郵便番号が未入力のときに、並び順の基準にする地点（〒100-0001 東京都千代田区千代田）。
+ * 並べるためだけに使い、距離は画面に出さない。
+ */
+const PUBLIC_SHOP_LIST_DEFAULT_ORIGIN: EventLocationLatLng = { longitude: 139.752145, latitude: 35.684052 }
+
+const distanceFromShop = (origin: EventLocationLatLng, shop: PartnerShop): number | null =>
+  shop.shop_address_longitude != null && shop.shop_address_latitude != null
+    ? distanceKmBetween(origin, { longitude: shop.shop_address_longitude, latitude: shop.shop_address_latitude })
+    : null
+
+/** 距離の近い順。距離不明は最後、同じなら店舗名順 */
+const compareByDistance = (
+  a: { distance: number | null; name: string },
+  b: { distance: number | null; name: string },
+): number => {
+  if (a.distance !== b.distance) {
+    if (a.distance == null || b.distance == null) {
+      return a.distance == null ? 1 : -1
+    }
+    return a.distance - b.distance
+  }
+  return a.name.localeCompare(b.name, 'ja')
+}
+
+/**
  * 飲食店一覧（/shoplist）向けに、承認済みかつ営業中（`is_approved && is_open`）の店舗を返す（#963）。
  * 開催日時が無いため営業日・営業時間は判定せず、開催地があるときだけ距離で配達圏内かを判定する。
- * 並びは、開催地が無いときは店舗名順。あるときは配達できる店舗が先、各グループ内は距離の近い順（距離不明は最後）。
+ * 並びは、開催地があるときは配達できる店舗が先、各グループ内は開催地から近い順。
+ * 開催地が無いときは {@link PUBLIC_SHOP_LIST_DEFAULT_ORIGIN} から近い順（距離は返さない）。距離不明は最後。
  */
 export function getPublicShopList<T extends PartnerShop>(
   eventLocation: EventLocationLatLng | null,
@@ -207,32 +233,25 @@ export function getPublicShopList<T extends PartnerShop>(
   if (partnerShops == null) {
     return []
   }
-  const rows = partnerShops
+  const sortOrigin = eventLocation ?? PUBLIC_SHOP_LIST_DEFAULT_ORIGIN
+  return partnerShops
     .filter((shop) => shop.is_approved && shop.is_open)
     .map((shop) => {
-      const distance =
-        eventLocation != null && shop.shop_address_longitude != null && shop.shop_address_latitude != null
-          ? distanceKmBetween(eventLocation, {
-              longitude: shop.shop_address_longitude,
-              latitude: shop.shop_address_latitude,
-            })
-          : null
-      const is_deliverable = eventLocation == null ? null : isWithinShopDeliveryRange(shop, eventLocation)
-      return Object.assign(Object.create(Object.getPrototypeOf(shop)), shop, {
-        distance,
-        is_deliverable,
+      const sortDistance = distanceFromShop(sortOrigin, shop)
+      const row = Object.assign(Object.create(Object.getPrototypeOf(shop)), shop, {
+        distance: eventLocation == null ? null : sortDistance,
+        is_deliverable: eventLocation == null ? null : isWithinShopDeliveryRange(shop, eventLocation),
       }) as T & PublicShopListAvailability
+      return { row, sortDistance }
     })
-  if (eventLocation == null) {
-    return rows.sort((a, b) => (a.shop_name ?? '').localeCompare(b.shop_name ?? '', 'ja'))
-  }
-  return rows.sort((a, b) => {
-    if (a.is_deliverable !== b.is_deliverable) {
-      return a.is_deliverable === true ? -1 : 1
-    }
-    if (a.distance == null || b.distance == null) {
-      return (a.distance == null ? 1 : 0) - (b.distance == null ? 1 : 0)
-    }
-    return a.distance - b.distance
-  })
+    .sort((a, b) => {
+      if (a.row.is_deliverable !== b.row.is_deliverable) {
+        return a.row.is_deliverable === true ? -1 : 1
+      }
+      return compareByDistance(
+        { distance: a.sortDistance, name: a.row.shop_name ?? '' },
+        { distance: b.sortDistance, name: b.row.shop_name ?? '' },
+      )
+    })
+    .map(({ row }) => row)
 }
