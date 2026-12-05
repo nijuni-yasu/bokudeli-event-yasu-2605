@@ -7,8 +7,8 @@
 | [x] | RC-1 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 📏 規約 | 🔧 微修正 | S | 新規の受取時刻欄で `defineModel` と `defineProps` を併用していた<br>`base/src/components/eventcreate/EventPickupEndField.vue`<br>規約「props と model を同時に定義しない」に反する<br>`shop` も `defineModel('shop')` にし、`EventShopNotice.vue` から `v-model:shop` で渡す |
 | [x] | RC-2 | 6188897930 | 👌 修正不要 | — | — | 📝 その他 | — | — | Copilot のレビュー概要（目次）<br>リンク先の指摘は RC-4〜RC-6 で扱う |
 | [x] | RC-3 | 4799768558 | 👌 修正不要 | — | 📤 スコープ外 | 📑 仕様書 | 📋 仕様追加 | M | 店舗の営業判定（候補・選択解除・保存・申請）も指定した受取枠で行うべき<br>`common/src/utils/validateReservationRequest.ts:83`<br>営業判定は既定の受取枠（開始 30 分前〜開始）で行う仕様。営業判定の見直しは #1534 の範囲 |
-| [ ] | RC-4 | 4799768572 | 🚨 必須修正 | 未着手 | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | 予約申請後の受取時刻の変更・削除を Security Rules で拒否し、Rules テストを追加する<br>`common/src/schemas/Event.ts:143`（`firestore.rules` の events 更新条件）<br>セキュリティで影響範囲の確認が必要なため自動修正の対象外 |
-| [ ] | RC-5 | 4799781760 | 🚨 必須修正 | 未着手 | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | RC-4 と同じ指摘（Copilot）<br>`common/src/schemas/Event.ts:143`<br>下書き以外では受取時刻の変更・削除を Rules で拒否し、テストを追加する |
+| [x] | RC-4 | 4799768572 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | 予約申請後の受取時刻の変更・削除を Security Rules で拒否し、Rules テストを追加する<br>`common/src/schemas/Event.ts:143`（`firestore.rules` の events 更新条件）<br>セキュリティで影響範囲の確認が必要なため自動修正の対象外 |
+| [x] | RC-5 | 4799781760 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | RC-4 と同じ指摘（Copilot）<br>`common/src/schemas/Event.ts:143`<br>下書き以外では受取時刻の変更・削除を Rules で拒否し、テストを追加する |
 | [x] | RC-6 | 4799781801 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 👤 UX | 🔧 微修正 | S | 申請中にも「お店が承認した受取時刻」と表示される<br>`base/src/locales/messages/ja.ts:590`<br>承認状態に依存しない「※予約申請後は受取時刻を変更できません。」に変更 |
 
 ---
@@ -86,8 +86,8 @@
 |:----:|:---|:---|:---|:---|:---|:---|:---|:---|:---|
 | [x] | RC-2 | 6188897930 | 👌 修正不要 | — | — | 📝 その他 | — | — | Copilot のレビュー概要（目次）<br>リンク先の指摘は RC-4〜RC-6 で扱う |
 | [x] | RC-3 | 4799768558 | 👌 修正不要 | — | 📤 スコープ外 | 📑 仕様書 | 📋 仕様追加 | M | 店舗の営業判定（候補・選択解除・保存・申請）も指定した受取枠で行うべき<br>`common/src/utils/validateReservationRequest.ts:83`<br>営業判定は既定の受取枠（開始 30 分前〜開始）で行う仕様。営業判定の見直しは #1534 の範囲 |
-| [ ] | RC-4 | 4799768572 | 🚨 必須修正 | 未着手 | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | 予約申請後の受取時刻の変更・削除を Security Rules で拒否し、Rules テストを追加する<br>`common/src/schemas/Event.ts:143`（`firestore.rules` の events 更新条件）<br>セキュリティで影響範囲の確認が必要なため自動修正の対象外 |
-| [ ] | RC-5 | 4799781760 | 🚨 必須修正 | 未着手 | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | RC-4 と同じ指摘（Copilot）<br>`common/src/schemas/Event.ts:143`<br>下書き以外では受取時刻の変更・削除を Rules で拒否し、テストを追加する |
+| [x] | RC-4 | 4799768572 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | 予約申請後の受取時刻の変更・削除を Security Rules で拒否し、Rules テストを追加する<br>`common/src/schemas/Event.ts:143`（`firestore.rules` の events 更新条件）<br>セキュリティで影響範囲の確認が必要なため自動修正の対象外 |
+| [x] | RC-5 | 4799781760 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🔒 セキュリティ | 🔧 微修正 | M | RC-4 と同じ指摘（Copilot）<br>`common/src/schemas/Event.ts:143`<br>下書き以外では受取時刻の変更・削除を Rules で拒否し、テストを追加する |
 | [x] | RC-6 | 4799781801 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 👤 UX | 🔧 微修正 | S | 申請中にも「お店が承認した受取時刻」と表示される<br>`base/src/locales/messages/ja.ts:590`<br>承認状態に依存しない「※予約申請後は受取時刻を変更できません。」に変更 |
 
 ---
@@ -193,7 +193,7 @@ Persistence rules still allow pickup times to be changed or deleted after reserv
 
 **評価**: 🚨 必須修正
 
-**ステータス**: 未着手
+**ステータス**: ✅ 対応済み
 
 **PRスコープ**: 📌 スコープ内
 
@@ -203,7 +203,7 @@ Persistence rules still allow pickup times to be changed or deleted after reserv
 
 **想定工数**: M
 
-**判断理由**: 指摘は妥当（画面の readonly だけでは申請後の書き換えを防げない）。ただし Rules の変更は、主催者・サポーター・店舗の既存の更新経路（`updateEvent` の全フィールド書き戻しを含む）への影響確認が必要なため、自動修正の対象外として人の判断を待つ。既存の `event_deadline_datetime` も同様に Rules で固定されていない点も合わせて判断が必要。
+**判断理由**: 指摘は妥当（画面の readonly だけでは申請後の書き換えを防げない）。ただし Rules の変更は、主催者・サポーター・店舗の既存の更新経路（`updateEvent` の全フィールド書き戻しを含む）への影響確認が必要なため、自動修正の対象外として人の判断を待つ。既存の `event_deadline_datetime` も同様に Rules で固定されていない点も合わせて判断が必要。 → ユーザーの指示（2026-12-05）で対応。下書き以外ではコミュマネの変更・削除を拒否し、店舗は常に変更不可、運営は修正のため対象外とした（`firestore.rules` の `eventApplyFixedFieldsManagerWriteValid` / `eventApplyFixedFieldsUnchanged`）。全フィールド書き戻しでも値が同じなら差分に出ないため既存の更新経路は通る。Rules テスト `tests/firestore-rules/src/eventApplyFixedFields.test.ts` を追加。
 
 ---
 
@@ -229,7 +229,7 @@ Persistence rules still allow pickup times to be changed or deleted after reserv
 
 **評価**: 🚨 必須修正
 
-**ステータス**: 未着手
+**ステータス**: ✅ 対応済み
 
 **PRスコープ**: 📌 スコープ内
 
@@ -239,7 +239,7 @@ Persistence rules still allow pickup times to be changed or deleted after reserv
 
 **想定工数**: M
 
-**判断理由**: RC-4 と同じ指摘。判断も RC-4 と同じ（セキュリティの影響範囲確認が必要なため自動修正の対象外）。
+**判断理由**: RC-4 と同じ指摘。判断も RC-4 と同じ（セキュリティの影響範囲確認が必要なため自動修正の対象外）。 → ユーザーの指示（2026-12-05）で対応。下書き以外ではコミュマネの変更・削除を拒否し、店舗は常に変更不可、運営は修正のため対象外とした（`firestore.rules` の `eventApplyFixedFieldsManagerWriteValid` / `eventApplyFixedFieldsUnchanged`）。全フィールド書き戻しでも値が同じなら差分に出ないため既存の更新経路は通る。Rules テスト `tests/firestore-rules/src/eventApplyFixedFields.test.ts` を追加。
 
 ---
 
