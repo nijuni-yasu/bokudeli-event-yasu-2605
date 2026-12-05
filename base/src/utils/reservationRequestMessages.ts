@@ -13,6 +13,8 @@ const REASON_CODE_TO_I18N_KEY: Record<ReservationRequestReasonCode, string> = {
   SHOP_CLOSED: 'reservation_request_reason.shop_closed',
   SHOP_NOT_OPEN: 'reservation_request_reason.shop_not_open',
   SHOP_NOT_IN_DELIVERY_AREA: 'reservation_request_reason.shop_not_in_delivery_area',
+  ORGANIZER_DEADLINE_OUT_OF_RANGE: 'reservation_request_reason.organizer_deadline_out_of_range',
+  PICKUP_END_OUT_OF_RANGE: 'reservation_request_reason.pickup_end_out_of_range',
   NO_ORDERABLE_MENU_SELECTED: 'reservation_request_reason.no_orderable_menu_selected',
   APPLICANT_USER_NAME_MISSING: 'reservation_request_reason.applicant_user_name_missing',
   APPLICANT_USER_IMAGE_MISSING: 'reservation_request_reason.applicant_user_image_missing',

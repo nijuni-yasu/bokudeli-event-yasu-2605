@@ -386,6 +386,12 @@ export default {
     shop_cleared_incompatible_datetime:
       '受取時間帯（開始時刻の30分前〜開始時刻）が選択中の店舗の営業時間外になったため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     shop_cleared_postal_changed: '郵便番号を変更したため、店舗選択を解除しました。店舗選択画面で選び直してください。',
+    organizer_deadline_cleared:
+      '開催日時またはお店を変更したため、指定していた注文期限を取り消しました。「店舗への連絡事項」で注文期限を指定し直してください。',
+    pickup_end_and_deadline_cleared:
+      '開催日時またはお店を変更したため、指定していた受取時刻と注文期限を取り消しました。「店舗への連絡事項」で指定し直してください。',
+    pickup_end_cleared:
+      '開催日時またはお店を変更したため、指定していた受取時刻を取り消しました。「店舗への連絡事項」で受取時刻を指定し直してください。',
     shop_list_loading: '店舗一覧を読み込み中です。しばらくしてから再度お試しください。',
     shop_not_deliverable_before_save:
       '開催場所と開催日時に対して、選択中の店舗は配達・営業条件を満たしていません。店舗を選び直してください。',
@@ -591,11 +597,24 @@ export default {
     event_date_hint: '※開催日時の変更は「開催概要」画面で設定してください。',
     deadline_date: '注文期限',
     deadline_date_hint: '※注文期限まで、イベント参加者は個別に「注文」と「キャンセル」を行うことができます。',
+    deadline_time: '時刻',
+    deadline_option_shop: 'お店の注文期限どおり（{datetime}）',
+    deadline_hint_draft:
+      '※注文期限まで、参加者は「注文」と「キャンセル」ができます。早めたい場合は日付を選んでください（予約申請の{days}日後より後、15分刻み）。',
+    deadline_hint_specified:
+      '※お店の注文期限（{shopDeadline}）より早めています。この期限はお店にも伝わります。開催日時やお店を変えると指定は取り消されます。',
+    deadline_organizer_specified: '{datetime}（主催者指定）',
     minimum_participants_judgment_date: '最小催行人数の判断日',
     minimum_participants_judgment_date_hint:
       '※注文期限の {days} 日前の時点で、参加者が {below} 人以下の場合、イベントを自動で中止します。',
     pick_up_time: '商品の受取日時',
-    pick_up_time_hint: '※商品は「イベント開始時刻30分前 〜 イベント開始時刻」の間でお受け取りください。',
+    pick_up_time_option: '{start}〜{end}',
+    pick_up_time_option_default: '{start}〜{end}（イベント開始まで・初期値）',
+    pick_up_time_hint:
+      '※お店は {window} の間に商品をお届けします。受取時刻を変えたい場合は、届け終わりの時刻を15分刻みで選べます。',
+    pick_up_time_hint_specified:
+      '※お店は {window} の間に商品をお届けします。この受取時刻はお店にも伝わります。開催日時やお店を変えると指定は取り消されます。',
+    pick_up_time_hint_fixed: '※予約申請後は受取時刻を変更できません。',
     notice_title: '店舗への連絡事項',
     organizer_name: '担当者 氏名',
     organizer_company: '会社名/団体名',
@@ -840,6 +859,10 @@ export default {
     shop_not_open:
       '選択中の店舗の営業時間外です。受取時間帯（開始時刻の30分前〜開始時刻）が営業時間にかかるよう、開催開始日時を設定してください。',
     shop_not_in_delivery_area: '選択中の店舗は開催地への配達対象外です。別の店舗を選び直してください。',
+    organizer_deadline_out_of_range:
+      '指定した注文期限は選べる範囲外です。お店の注文期限より前で、予約申請の2日後より後の時刻を指定し直してください。',
+    pickup_end_out_of_range:
+      '指定した受取時刻は、お店の営業時間・イベント終了時刻・注文期限に合わなくなりました。受取時刻を指定し直してください。',
     no_orderable_menu_selected: '注文可能なメニューが選択されていません。1件以上のメニューを選んでください。',
     applicant_user_name_missing: 'ユーザー名が未設定です。プロフィールを更新してください。',
     applicant_user_image_missing: 'プロフィール画像が未設定です。プロフィールを更新してください。',
@@ -895,6 +918,31 @@ export default {
     setup_prompt_title: 'タグ設定しよう！',
     setup_prompt_body: '自分の興味や趣味をタグにしておくと、同じタグの参加者と話しやすくなります。',
     setup_prompt_action: 'タグを設定する',
+  },
+  event_settings_summary: {
+    title: '設定内容',
+    open_settings: '設定画面を開く',
+    section_details: 'イベント詳細',
+    section_shop_notice: '店舗への連絡事項',
+    payment: '支払い方式',
+    payment_free: '主催者請求書払い（全額おごり）',
+    payment_discount: '主催者請求書払い＋参加者決済（1個あたり {amount} おごり）',
+    max_people: '定員',
+    max_people_value: '{count}人',
+    minimum_participants: '最低催行人数',
+    minimum_participants_value: '{count}人（判定日時: {datetime}）',
+    minimum_participants_off: '設定なし',
+    visibility: '公開・非公開',
+    bill: '請求先',
+    pickup_end: '受取時刻',
+    pickup_end_specified: '{window}（主催者指定）',
+    deadline: '注文期限',
+    deadline_specified: '{datetime}（主催者指定。お店の設定による注文期限: {shopDeadline}）',
+    organizer: '主催者',
+    phone_personal: '電話番号（担当者）',
+    phone_company: '電話番号（会社/団体）',
+    organizer_memo: '配送メモ（配達受取場所）',
+    not_set: '未設定',
   },
   manage: {
     settings: {

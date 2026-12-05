@@ -293,7 +293,7 @@ const handleStep2Next = () => {
   }
   const ev = event.value
   const shop = selectedShop.value
-  if (ev != null) {
+  if (ev != null && ev.event_status.value === 'in_draft') {
     updateEventDeadlineFromShop(ev, shop)
   }
   stepper.value++
@@ -334,6 +334,17 @@ const isReserveDataMissing = computed(() => {
 // @ts-expect-error parseInt can take no string params, then return NaN
 const stepQuery = Number.parseInt(props.step)
 const stepper = ref(Number.isNaN(stepQuery) ? 1 : stepQuery)
+
+/** 表示中に親からステップを指定し直されたら（概要の設定一覧のリンク等・#2529）そのステップを開く */
+watch(
+  () => props.step,
+  (next) => {
+    const n = Number.parseInt(next ?? '')
+    if (!Number.isNaN(n)) {
+      stepper.value = n
+    }
+  },
+)
 
 watch(
   stepper,
@@ -556,6 +567,52 @@ watch(
       return
     }
     clearShopSelectionForDraft('incompatible_datetime')
+  },
+)
+
+/**
+ * 下書きで開催日時またはお店を変えたら、主催者が指定した受取時刻（#1427）と注文期限（#1797）を取り消して指定し直してもらう。
+ * イベントの読み込み・購読でオブジェクトが入れ替わったときは主催者の変更ではないので対象外。
+ */
+watch(
+  () => {
+    const e = event.value
+    return {
+      target: e,
+      start: e?.event_start_datetime,
+      end: e?.event_end_datetime,
+      shopId: e?.shop_id ?? '',
+    }
+  },
+  (next, prev) => {
+    const e = next.target
+    if (e == null || e !== prev.target || e.event_status?.value !== 'in_draft') {
+      return
+    }
+    if (next.start === prev.start && next.end === prev.end && next.shopId === prev.shopId) {
+      return
+    }
+    const pickupCleared = e.event_pickup_end_datetime != null
+    const deadlineCleared = e.event_organizer_deadline_datetime != null
+    if (!pickupCleared && !deadlineCleared) {
+      return
+    }
+    e.event_pickup_end_datetime = undefined
+    if (deadlineCleared) {
+      e.event_organizer_deadline_datetime = undefined
+      // 実際の期限をお店の設定から出した期限に戻す。お店を外した場合は店舗選択のときに計算し直す
+      const shop = resolvedShopFromMaster.value
+      if (shop != null) {
+        updateEventDeadlineFromShop(e, shop)
+      }
+    }
+    const messageKey =
+      pickupCleared && deadlineCleared
+        ? 'event_edit.pickup_end_and_deadline_cleared'
+        : pickupCleared
+          ? 'event_edit.pickup_end_cleared'
+          : 'event_edit.organizer_deadline_cleared'
+    showNotification($t(messageKey), 'warning')
   },
 )
 
@@ -864,7 +921,8 @@ const createEventDraft = async (): Promise<BokudeliEvent | null> => {
     return null
   }
   const shop = selectedShop.value
-  if (shop != null && event.value.shop_id !== '') {
+  // 注文期限は下書きのあいだだけお店の設定から計算し直す。承認後は承認時の期限で固定する（#1797）
+  if (shop != null && event.value.shop_id !== '' && event.value.event_status.value === 'in_draft') {
     updateEventDeadlineFromShop(event.value, shop)
   }
   const handleUserId = currentUserStore.firebaseUser?.uid ?? ''
@@ -918,7 +976,8 @@ const updateEventDraft = async (): Promise<BokudeliEvent | null> => {
     }
   }
   const shop = selectedShop.value
-  if (shop != null && event.value.shop_id !== '') {
+  // 注文期限は下書きのあいだだけお店の設定から計算し直す。承認後は承認時の期限で固定する（#1797）
+  if (shop != null && event.value.shop_id !== '' && event.value.event_status.value === 'in_draft') {
     updateEventDeadlineFromShop(event.value, shop)
   }
   const handleUserId = currentUserStore.firebaseUser?.uid ?? ''

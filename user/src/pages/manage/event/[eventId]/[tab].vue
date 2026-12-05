@@ -14,13 +14,16 @@ import EventSettings from '@shokujii/base/components/manage/event/EventSettings.
 import EventFlyer from '@shokujii/base/components/manage/event/EventFlyer.vue'
 import EventCommunityBillAlert from '@shokujii/base/components/manage/event/EventCommunityBillAlert.vue'
 import EventOverviewActionPanel from '@shokujii/base/components/manage/event/EventOverviewActionPanel.vue'
+import EventSettingsSummary from '@shokujii/base/components/manage/event/EventSettingsSummary.vue'
 import EventCancelFlow from '@shokujii/base/components/manage/event/EventCancelFlow.vue'
 import EventDeleteDialogs from '@shokujii/base/components/manage/event/EventDeleteDialogs.vue'
 import EventMember from '@/components/manage/event/member.vue'
 import { useCopyEventFeedback } from '@shokujii/base/composable/useCopyEventFeedback.js'
 import { injectionKeyEventEditHostActive } from '@shokujii/base/components/eventcreate/symbols.js'
 import {
+  getEventEditDetailsPath,
   getEventEditPathByRawStatus,
+  getEventEditShopNoticePath,
   getEventPath,
   getManageCommunityFormsPath,
   getManageCommunityInvoicePath,
@@ -184,6 +187,15 @@ const openEventPublicPage = () => {
                 @copy="isOpenCopyDialog = true"
                 @cancel="cancelFlowRef?.openCancelFlow()"
               />
+            </v-row>
+            <v-row v-if="eventStore.event != null" class="justify-center">
+              <v-col md="8" cols="12">
+                <EventSettingsSummary
+                  :event="eventStore.event"
+                  :details-path="getEventEditDetailsPath(eventId)"
+                  :shop-notice-path="getEventEditShopNoticePath(eventId)"
+                />
+              </v-col>
             </v-row>
           </v-container>
           <EventDeleteDialogs

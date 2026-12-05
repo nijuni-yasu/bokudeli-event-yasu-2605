@@ -139,6 +139,12 @@ export const EventDbSchema = z.object({
   canceled_at: TimestampSchema.optional(),
   canceled_by: z.string().nonempty().optional(),
   minimum_participants: optionalDeleteField(MinimumParticipantsDbInnerSchema),
+  /** 主催者が指定した受取時刻（受取枠の終わり）。未指定はイベント開始時刻を使う（#1427） */
+  event_pickup_end_datetime: optionalDeleteField(TimestampSchema),
+  /** お店の設定から出した注文期限。下書きの保存のたびに更新し、承認後は変えない（#1797） */
+  event_shop_deadline_datetime: optionalDeleteField(TimestampSchema),
+  /** 主催者が指定した注文期限。保存で上書きしない。実際の期限は event_deadline_datetime（早い方）（#1797） */
+  event_organizer_deadline_datetime: optionalDeleteField(TimestampSchema),
 })
 
 /** applying_reservation 遷移時に主催者連絡先を必須とするための追加バリデーション */
@@ -214,6 +220,9 @@ const EventAppSchema = z.object({
   canceled_at: EpochMillisSchema.optional(),
   canceled_by: z.string().nonempty().optional(),
   minimum_participants: MinimumParticipantsAppSchema.optional(),
+  event_pickup_end_datetime: EpochMillisSchema.optional(),
+  event_shop_deadline_datetime: EpochMillisSchema.optional(),
+  event_organizer_deadline_datetime: EpochMillisSchema.optional(),
 })
 
 export const convertEventToDb = (event: Event, updated_by: string) => {
@@ -285,6 +294,12 @@ export class Event {
   canceled_at?: number
   canceled_by?: string
   minimum_participants?: MinimumParticipantsType
+  /** 主催者が指定した受取時刻（受取枠の終わり）。実際に使う値は getEventPickupEndDatetime で求める */
+  event_pickup_end_datetime?: number
+  /** お店の設定から出した注文期限（承認時に固定）。値が無い既存イベントは event_deadline_datetime と同じ */
+  event_shop_deadline_datetime?: number
+  /** 主催者が指定した注文期限。実際に使う期限は event_deadline_datetime */
+  event_organizer_deadline_datetime?: number
 
   constructor(id: string, src: Partial<Event>) {
     Object.assign(this, EventAppSchema.parse({ ...src, event_id: id }))

@@ -18,6 +18,8 @@ import {
 } from '@shokujii/common/utils/datetime.js'
 import { getEventPartnerShop } from './stores/partner.js'
 import { createModuleLogger } from './utils/logger.js'
+import { formatPickupDeliveryDateForMail } from './utils/pickupMail.js'
+import { formatEventDeadlineForShopMail } from './utils/deadlineMail.js'
 import { getEventCoverStoragePath } from '@shokujii/common/utils/storagePaths.js'
 
 const logger = createModuleLogger('orderDeadlineMail')
@@ -27,9 +29,6 @@ const ORDER_DEADLINE_TEMPLATE_ID = 'd-8609b6a7b1514595ae68d18532331e0e'
 const ORDER_DEADLINE_FOR_ORGANIZER_TEMPLATE_ID = 'd-1099d87af79f4d898012db3b8024715f'
 const EVENT_CONFIRMATION_TEMPLATE_ID = 'd-2fea06c315a240d2becd864b54f38098'
 const ORDER_DEADLINE_REMINDER_TO_COMMUNITY_TEMPLATE_ID = 'd-724728f734b245dd8472e0c2c5a9d462'
-
-// 定数
-const DELIVERY_DURATION = 30 // minutes
 
 // 型定義
 
@@ -95,9 +94,8 @@ async function createTemplateDataForOrderDeadline(event: ShokujiiEvent): Promise
   const [order_count, order_total_price, orders] = await createOrdersForOrderDeadline(event)
   const event_start_datetime = event.event_start_datetime
   const date = convertToDateWeekdayShort(event_start_datetime)
-  const deliveryDuration = convertToDuration(event_start_datetime - DELIVERY_DURATION * 60 * 1000, event_start_datetime)
-  const delivery_date = `${deliveryDuration} （※${DELIVERY_DURATION}分の配達時間をいただいています）`
-  const event_deadline_datetime = convertToDatetimeWeekdayShort(event.event_deadline_datetime)
+  const delivery_date = formatPickupDeliveryDateForMail(event)
+  const event_deadline_datetime = formatEventDeadlineForShopMail(event)
   const event_url = await getEventUrlForEvent(event)
   if (event_url == null && isEnterpriseEvent(event)) {
     logger.error('Enterprise host unresolved for order deadline mail', {
@@ -136,9 +134,8 @@ async function createTemplateDataForOrganizersOrderDeadline(event: ShokujiiEvent
   const [order_count, , orders] = await createOrdersForOrderDeadline(event)
   const event_start_datetime = event.event_start_datetime
   const date = convertToDateWeekdayShort(event_start_datetime)
-  const event_deadline_datetime = convertToDatetimeWeekdayShort(event.event_deadline_datetime)
-  const deliveryDuration = convertToDuration(event_start_datetime - DELIVERY_DURATION * 60 * 1000, event_start_datetime)
-  const delivery_date = `${deliveryDuration} （※${DELIVERY_DURATION}分の配達時間をいただいています）`
+  const event_deadline_datetime = formatEventDeadlineForShopMail(event)
+  const delivery_date = formatPickupDeliveryDateForMail(event)
   const event_url = await getEventUrlForEvent(event)
   if (event_url == null && isEnterpriseEvent(event)) {
     logger.error('Enterprise host unresolved for organizer order deadline mail', {

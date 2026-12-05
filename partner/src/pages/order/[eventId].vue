@@ -28,6 +28,12 @@ import {
   convertToTimeString,
 } from '@shokujii/common/utils/datetime.js'
 import { computeMinimumParticipantsJudgmentDatetime } from '@shokujii/common/utils/minimumParticipants.js'
+import {
+  getEventPickupEndDatetime,
+  getEventPickupStartDatetime,
+  isEventPickupEndSpecified,
+} from '@shokujii/common/utils/eventPickup.js'
+import { isOrganizerDeadlineApplied } from '@shokujii/common/utils/eventShopDeadline.js'
 
 const router = useRouter()
 const { t: $t } = useI18n()
@@ -188,11 +194,13 @@ const downloadNamesPrint = async () => {
             <p>
               {{
                 $t(
-                  'order_detail.event_date',
+                  isEventPickupEndSpecified(eventStore.event)
+                    ? 'order_detail.event_date_specified'
+                    : 'order_detail.event_date',
                   eventStore.event.event_start_datetime != null
                     ? [
-                        convertToDatetimeWeekdayShort(eventStore.event.event_start_datetime - 30 * 60 * 1000),
-                        convertToTimeString(eventStore.event.event_start_datetime),
+                        convertToDatetimeWeekdayShort(getEventPickupStartDatetime(eventStore.event)),
+                        convertToTimeString(getEventPickupEndDatetime(eventStore.event)),
                       ]
                     : [],
                 )
@@ -200,12 +208,17 @@ const downloadNamesPrint = async () => {
             </p>
             <p>
               {{
-                $t(
-                  'order_detail.order_limit',
-                  eventStore.event.event_deadline_datetime != null
-                    ? [convertToDatetimeWeekdayShort(eventStore.event.event_deadline_datetime)]
-                    : [],
-                )
+                isOrganizerDeadlineApplied(eventStore.event) && eventStore.event.event_shop_deadline_datetime != null
+                  ? $t('order_detail.order_limit_organizer_specified', [
+                      convertToDatetimeWeekdayShort(eventStore.event.event_deadline_datetime),
+                      convertToDatetimeWeekdayShort(eventStore.event.event_shop_deadline_datetime),
+                    ])
+                  : $t(
+                      'order_detail.order_limit',
+                      eventStore.event.event_deadline_datetime != null
+                        ? [convertToDatetimeWeekdayShort(eventStore.event.event_deadline_datetime)]
+                        : [],
+                    )
               }}
             </p>
             <p>{{ $t('order_detail.event_max_people', [eventStore.event.event_max_people]) }}</p>

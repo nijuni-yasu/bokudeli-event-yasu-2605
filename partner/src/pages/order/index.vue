@@ -8,6 +8,7 @@ import IncrementalLoader from '@shokujii/base/components/IncrementalLoader.vue'
 import EventStatusChip from '@shokujii/base/components/EventStatusChip.vue'
 import { getOrderDetailPath } from '@/navigation/utils'
 import { convertToDatetimeWeekdayShort } from '@shokujii/common/utils/datetime.js'
+import { isOrganizerDeadlineApplied } from '@shokujii/common/utils/eventShopDeadline.js'
 
 const eventListStore = useEventListStore(
   [
@@ -62,6 +63,9 @@ const events = computed(
                         ? convertToDatetimeWeekdayShort(event.event_deadline_datetime)
                         : ''
                     }}
+                    <div v-if="event != null && isOrganizerDeadlineApplied(event)" class="text-caption">
+                      {{ $t('orders.organizer_specified') }}
+                    </div>
                   </td>
                   <td>{{ event.fullAddress }}</td>
                   <td class="text-center">{{ $t('orders.event_max_people', [event.event_max_people]) }}</td>

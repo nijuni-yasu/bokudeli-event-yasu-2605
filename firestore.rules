@@ -183,6 +183,47 @@ service cloud.firestore {
             return (resource == null && eventMinimumParticipantsCreateValid())
                 || (resource != null && eventMinimumParticipantsManagerUpdateValid());
         }
+        // 予約申請で確定し、以後は変えられない欄（#1427 受取時刻、#1797 注文期限）。Functions は Admin SDK で書くので Rules の対象外。
+        // 受取時刻が未指定のときは開始日時を受取時刻に使うので、開始日時も含める。
+        // partner_id は店舗の更新権限の判定に使うため、申請後に差し替えて店舗として固定を外せないよう含める
+        function eventApplyFixedKeys() {
+            return [
+                'partner_id',
+                'event_start_datetime',
+                'event_pickup_end_datetime',
+                'event_deadline_datetime',
+                'event_shop_deadline_datetime',
+                'event_organizer_deadline_datetime',
+            ];
+        }
+        function eventStatusValue(data) {
+            return data.get('event_status', {}).get('value', null);
+        }
+        function eventApplyFixedFieldsUnchanged() {
+            return !request.resource.data.diff(resource.data).affectedKeys().hasAny(eventApplyFixedKeys());
+        }
+        // 予約承認より前の状態（下書き・申請中）へ戻す書き込み。戻したあとに固定した欄を変えられてしまうため制限する。
+        // 申請中へ移れるのは下書きからだけ、下書きへ戻れるのは申請中からだけ（店舗の予約却下）。複数回に分けて戻す迂回も防ぐ
+        function eventStatusRevertedBeforeApproval() {
+            let before = eventStatusValue(resource.data);
+            let after = eventStatusValue(request.resource.data);
+            return (after == 'in_draft' && before != 'in_draft')
+                || (after == 'applying_reservation' && before != 'in_draft' && before != 'applying_reservation');
+        }
+        // コミュマネは下書きのときだけ変更・削除できる（下書きから予約申請へ切り替える書き込みも含む）。承認前の状態へは戻せない
+        function eventApplyFixedFieldsManagerWriteValid() {
+            return resource == null
+                || eventStatusValue(resource.data) == 'in_draft'
+                || (eventApplyFixedFieldsUnchanged() && !eventStatusRevertedBeforeApproval());
+        }
+        // 店舗も下書きのときだけ変更できる。承認前の状態へ戻せるのは予約却下（申請中 → 下書き）だけ
+        function eventApplyFixedFieldsPartnerWriteValid() {
+            return eventStatusValue(resource.data) == 'in_draft'
+                || (eventApplyFixedFieldsUnchanged()
+                    && (!eventStatusRevertedBeforeApproval()
+                        || (eventStatusValue(resource.data) == 'applying_reservation'
+                            && eventStatusValue(request.resource.data) == 'in_draft')));
+        }
         function hasValidChatMessageBody() {
             return 'body' in request.resource.data
                 && request.resource.data.body is string
@@ -307,12 +348,14 @@ service cloud.firestore {
                 allow create, update: if isManager() && get(/databases/$(database)/documents/communities/$(community)).data.is_approved
                                     && eventMinimumParticipantsWriteValid()
                                     && eventMembersVisibleMinCountValid()
+                                    && eventApplyFixedFieldsManagerWriteValid()
                 // コミュマネは下書きイベントの削除ができる
                 allow delete: if isManager() && get(/databases/$(database)/documents/communities/$(community)/events/$(event)).data.event_status.value == 'in_draft'
                 // 予約承認・予約却下などイベントステータスを店舗が変更できる
                 allow update: if request.auth != null && resource.data.partner_id == request.auth.uid
                             && minimumParticipantsMapsEqual()
                             && eventMembersVisibleMinCountUnchangedForPartner()
+                            && eventApplyFixedFieldsPartnerWriteValid()
                 match /system/{docId} {
                     allow read, write: if false;
                 }

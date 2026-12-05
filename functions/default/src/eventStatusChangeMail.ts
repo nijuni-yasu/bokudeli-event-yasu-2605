@@ -11,16 +11,14 @@ import {
 import * as sgMail from './utils/sendgrid.js'
 import { getEventUrlForEvent, getPartnerOrderUrl } from './utils/urls.js'
 import { isEnterpriseEvent } from './utils/enterpriseMail.js'
-import {
-  convertToDateWeekdayShort,
-  convertToDatetimeWeekdayShort,
-  convertToDuration,
-} from '@shokujii/common/utils/datetime.js'
+import { convertToDateWeekdayShort } from '@shokujii/common/utils/datetime.js'
 import type { PartnerShop } from '@shokujii/common/schemas/PartnerShop.js'
 import { getPartner } from './stores/partner.js'
 import { getUser } from './stores/user.js'
 import { convertReferenceToEvent, ShokujiiEvent } from './stores/event.js'
 import { createModuleLogger } from './utils/logger.js'
+import { formatPickupDeliveryDateForMail } from './utils/pickupMail.js'
+import { formatEventDeadlineForShopMail } from './utils/deadlineMail.js'
 import { filterPartnerSuppliedOrders } from '@shokujii/common/utils/eventItemType.js'
 import { formatOrderMenuDisplayName } from '@shokujii/common/utils/menuOption.js'
 
@@ -31,8 +29,6 @@ const EVENT_STATUS_APPLYING_RESERVATION_ID = 'd-238517a9044c441598d1d0d7d4a7d0b7
 const EVENT_STATUS_IN_DRAFT_ID = 'd-4f62892bece349e494cc0d545143f145'
 const EVENT_STATUS_ACCEPTING_ORDER_ID = 'd-badaf130bf664cf3badb1ef2aab9f60c'
 const APPLYING_ORDER_TEMPLATE_ID = 'd-6e4b246cc4ef418993a1304b45b48d7b'
-
-const DELIVERY_DURATION = 30 // minutes
 
 /**
  * イベント用のテンプレートデータを作成
@@ -67,9 +63,8 @@ export async function createTemplateDataForOrderDeadline(event: ShokujiiEvent) {
 
   const eventStartDateTime = event.event_start_datetime
   const date = convertToDateWeekdayShort(eventStartDateTime)
-  const deliveryDuration = convertToDuration(eventStartDateTime - DELIVERY_DURATION * 60 * 1000, eventStartDateTime)
-  const deliveryDate = `${deliveryDuration} （※${DELIVERY_DURATION}分の配達時間をいただいています）`
-  const eventDeadlineDateTime = convertToDatetimeWeekdayShort(event.event_deadline_datetime)
+  const deliveryDate = formatPickupDeliveryDateForMail(event)
+  const eventDeadlineDateTime = formatEventDeadlineForShopMail(event)
   const event_url = await getEventUrlForEvent(event)
   if (event_url == null && isEnterpriseEvent(event)) {
     logger.error('Enterprise host unresolved for event status change mail', {
