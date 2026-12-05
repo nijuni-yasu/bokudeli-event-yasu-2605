@@ -194,22 +194,27 @@ service cloud.firestore {
         function eventApplyFixedFieldsUnchanged() {
             return !request.resource.data.diff(resource.data).affectedKeys().hasAny(eventApplyFixedKeys());
         }
-        // 下書き以外から下書きへ戻す書き込み。戻したあとに固定した欄を変えられてしまうため制限する
-        function eventStatusResetToDraft() {
-            return eventStatusValue(resource.data) != 'in_draft'
-                && eventStatusValue(request.resource.data) == 'in_draft';
+        // 予約承認より前の状態（下書き・申請中）へ戻す書き込み。戻したあとに固定した欄を変えられてしまうため制限する。
+        // 申請中へ移れるのは下書きからだけ、下書きへ戻れるのは申請中からだけ（店舗の予約却下）。複数回に分けて戻す迂回も防ぐ
+        function eventStatusRevertedBeforeApproval() {
+            let before = eventStatusValue(resource.data);
+            let after = eventStatusValue(request.resource.data);
+            return (after == 'in_draft' && before != 'in_draft')
+                || (after == 'applying_reservation' && before != 'in_draft' && before != 'applying_reservation');
         }
-        // コミュマネは下書きのときだけ変更・削除できる（下書きから予約申請へ切り替える書き込みも含む）。下書きへは戻せない
+        // コミュマネは下書きのときだけ変更・削除できる（下書きから予約申請へ切り替える書き込みも含む）。承認前の状態へは戻せない
         function eventApplyFixedFieldsManagerWriteValid() {
             return resource == null
                 || eventStatusValue(resource.data) == 'in_draft'
-                || (eventApplyFixedFieldsUnchanged() && !eventStatusResetToDraft());
+                || (eventApplyFixedFieldsUnchanged() && !eventStatusRevertedBeforeApproval());
         }
-        // 店舗も下書きのときだけ変更できる。下書きへ戻せるのは予約却下（申請中 → 下書き）だけ
+        // 店舗も下書きのときだけ変更できる。承認前の状態へ戻せるのは予約却下（申請中 → 下書き）だけ
         function eventApplyFixedFieldsPartnerWriteValid() {
             return eventStatusValue(resource.data) == 'in_draft'
                 || (eventApplyFixedFieldsUnchanged()
-                    && (!eventStatusResetToDraft() || eventStatusValue(resource.data) == 'applying_reservation'));
+                    && (!eventStatusRevertedBeforeApproval()
+                        || (eventStatusValue(resource.data) == 'applying_reservation'
+                            && eventStatusValue(request.resource.data) == 'in_draft')));
         }
         function hasValidChatMessageBody() {
             return 'body' in request.resource.data

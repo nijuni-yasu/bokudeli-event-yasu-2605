@@ -12,7 +12,7 @@ import { deleteField, Timestamp } from 'firebase/firestore'
 
 /**
  * 予約申請で確定し、以後は変えられない欄（#1427 受取時刻。未指定のときに受取時刻として使う開始日時も含む）
- * 下書きのときだけコミュマネ・店舗が変更・削除できる。下書きへ戻せるのは店舗の予約却下（申請中 → 下書き）だけ。
+ * 下書きのときだけコミュマネ・店舗が変更・削除できる。承認前の状態（下書き・申請中）へ戻せるのは店舗の予約却下（申請中 → 下書き）だけ。
  * 運営（support）は修正のため対象外。
  */
 const PROJECT_ID = 'firestore-rules-test-event-apply-fixed'
@@ -145,7 +145,7 @@ describe('予約申請後に固定する欄の firestore rules', () => {
     })
   })
 
-  describe('下書きへ戻して固定を外す書き込み', () => {
+  describe('承認前の状態へ戻して固定を外す書き込み', () => {
     it('コミュマネは予約承認後のイベントを下書きへ戻せない', async () => {
       await seedEvent('accepting_order', { event_pickup_end_datetime: original })
       await assertFails(eventRef(MANAGER).update({ event_status: { value: 'in_draft' } }))
@@ -164,6 +164,28 @@ describe('予約申請後に固定する欄の firestore rules', () => {
     it('店舗は予約承認後のイベントを下書きへ戻せない', async () => {
       await seedEvent('accepting_order', { event_pickup_end_datetime: original })
       await assertFails(eventRef(PARTNER).update({ event_status: { value: 'in_draft' } }))
+    })
+
+    it('店舗は予約承認後のイベントを申請中へ戻せない（申請中を経由して下書きへ戻す迂回）', async () => {
+      await seedEvent('accepting_order', { event_pickup_end_datetime: original })
+      await assertFails(eventRef(PARTNER).update({ event_status: { value: 'applying_reservation' } }))
+    })
+
+    it('コミュマネは予約承認後のイベントを申請中へ戻せない', async () => {
+      await seedEvent('accepting_order', { event_pickup_end_datetime: original })
+      await assertFails(eventRef(MANAGER).update({ event_status: { value: 'applying_reservation' } }))
+    })
+
+    it('予約承認後に申請中・下書きと順に戻して受取時刻を変える更新はすべて拒否される', async () => {
+      await seedEvent('accepting_order', { event_pickup_end_datetime: original })
+      await assertFails(eventRef(PARTNER).update({ event_status: { value: 'applying_reservation' } }))
+      await assertFails(eventRef(PARTNER).update({ event_status: { value: 'in_draft' } }))
+      await assertFails(eventRef(MANAGER).update({ event_pickup_end_datetime: changed }))
+    })
+
+    it('コミュマネは下書きから予約申請できる', async () => {
+      await seedEvent('in_draft', { event_pickup_end_datetime: original })
+      await assertSucceeds(eventRef(MANAGER).update({ event_status: { value: 'applying_reservation' } }))
     })
 
     it('店舗が却下した下書きでは、コミュマネが受取時刻を指定し直せる', async () => {
