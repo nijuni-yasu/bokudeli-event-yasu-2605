@@ -1,5 +1,6 @@
 import type { PartnerShop } from '../schemas/PartnerShop.js'
-import { convertToTimeString } from './datetime.js'
+import { DateTime } from 'luxon'
+import { convertToTimeString, getDayOfWeek } from './datetime.js'
 
 /** 店舗ページで曜日を並べる順（月曜はじまり）。値は shop_time の添字（0: 日曜〜6: 土曜） */
 export const SHOP_WEEK_DISPLAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const
@@ -18,12 +19,22 @@ const formatClosingTime = (millisFromMidnight: number): string => {
   return `${Math.floor(totalMinutes / 60)}:${String(totalMinutes % 60).padStart(2, '0')}`
 }
 
+/** 営業時間帯（0:00 からのミリ秒）。日をまたぐ閉店は end が 24 時間を超える */
+export type ShopOpenSlot = { start: number; end: number }
+
 export type ShopWeeklyHours = {
   /** 曜日（0: 日曜〜6: 土曜） */
   dayOfWeek: number
   /** 営業時間帯（例: 11:00〜14:00）。定休日なら空配列 */
   ranges: string[]
+  /** ranges と同じ営業時間帯の数値（タイムライン表示用）。定休日なら空配列 */
+  slots: ShopOpenSlot[]
 }
+
+const toSlot = (start: number, end: number): ShopOpenSlot => ({
+  start,
+  end: end <= start ? end + MILLIS_PER_DAY : end,
+})
 
 /**
  * 店舗ページ向けに、曜日ごとの営業時間を月曜はじまりで返す（#963）。
@@ -33,14 +44,43 @@ export function getShopWeeklyHours(shop: Pick<PartnerShop, 'shop_time'>): ShopWe
   return SHOP_WEEK_DISPLAY_ORDER.map((dayOfWeek) => {
     const time = shop.shop_time[dayOfWeek]
     if (time == null || !time.is_open) {
-      return { dayOfWeek, ranges: [] }
+      return { dayOfWeek, ranges: [], slots: [] }
     }
     const ranges = [`${formatTimeOfDay(time.time_start)}〜${formatClosingTime(time.time_end)}`]
+    const slots = [toSlot(time.time_start, time.time_end)]
     if (time.time_start2 != null && time.time_end2 != null) {
       ranges.push(`${formatTimeOfDay(time.time_start2)}〜${formatClosingTime(time.time_end2)}`)
+      slots.push(toSlot(time.time_start2, time.time_end2))
     }
-    return { dayOfWeek, ranges }
+    return { dayOfWeek, ranges, slots }
   })
+}
+
+const MILLIS_PER_HOUR = 60 * 60 * 1000
+
+/** 営業日が 1 日も無いときのタイムラインの表示範囲（時） */
+const DEFAULT_TIMELINE_HOURS = { startHour: 10, endHour: 22 } as const
+
+/**
+ * 営業時間のタイムラインに出す範囲を、全曜日の最も早い開店〜最も遅い閉店で返す（開店は切り捨て・閉店は切り上げの時単位）。
+ * 営業日が無いときは 10〜22 時。
+ */
+export function getShopHoursTimelineRange(weeklyHours: readonly ShopWeeklyHours[]): {
+  startHour: number
+  endHour: number
+} {
+  const slots = weeklyHours.flatMap((day) => day.slots)
+  if (slots.length === 0) {
+    return { ...DEFAULT_TIMELINE_HOURS }
+  }
+  const startHour = Math.floor(Math.min(...slots.map((s) => s.start)) / MILLIS_PER_HOUR)
+  const endHour = Math.ceil(Math.max(...slots.map((s) => s.end)) / MILLIS_PER_HOUR)
+  return { startHour, endHour: Math.max(endHour, startHour + 1) }
+}
+
+/** 日本時間の今日の曜日（0: 日曜〜6: 土曜）。店舗ページで今日の営業時間を目立たせるのに使う */
+export function getTodayDayOfWeek(): number {
+  return getDayOfWeek(DateTime.now().toMillis())
 }
 
 export type ShopDeliveryRange = {

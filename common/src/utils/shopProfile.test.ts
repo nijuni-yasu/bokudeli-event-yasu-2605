@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { DateTime } from 'luxon'
 import type { PartnerShop } from '../schemas/PartnerShop.js'
-import { getShopDeadlineRule, getShopDeliveryRanges, getShopWeeklyHours } from './shopProfile.js'
+import {
+  getShopDeadlineRule,
+  getShopDeliveryRanges,
+  getShopHoursTimelineRange,
+  getShopWeeklyHours,
+} from './shopProfile.js'
 
 /** 0:00 からのミリ秒（shop_time の時刻表現） */
 const hm = (hour: number, minute = 0): number => (hour * 60 + minute) * 60 * 1000
@@ -39,6 +44,28 @@ describe('getShopWeeklyHours', () => {
     const lateNight: ShopTime = { ...lunch, time_end: hm(24), time_start2: hm(18), time_end2: hm(25, 30) }
     const hours = getShopWeeklyHours({ shop_time: Array.from({ length: 7 }, () => lateNight) })
     expect(hours[0]?.ranges).toEqual(['11:00〜24:00', '18:00〜25:30'])
+  })
+
+  it('slots に営業時間帯の数値を返し、閉店が開店以前なら翌日にまたぐ扱いにする', () => {
+    const overnight: ShopTime = { ...lunch, time_start2: hm(18), time_end2: hm(2) }
+    const hours = getShopWeeklyHours({ shop_time: [closed, overnight, lunch, lunch, lunch, lunch, lunch] })
+    expect(hours[0]?.slots).toEqual([
+      { start: hm(11), end: hm(14) },
+      { start: hm(18), end: hm(26) },
+    ])
+    expect(hours[6]?.slots).toEqual([])
+  })
+})
+
+describe('getShopHoursTimelineRange', () => {
+  it('最も早い開店を切り捨て、最も遅い閉店を切り上げた時単位で返す', () => {
+    const shop = { shop_time: [closed, twoSlots, lunch, lunch, lunch, lunch, lunch] }
+    expect(getShopHoursTimelineRange(getShopWeeklyHours(shop))).toEqual({ startHour: 11, endHour: 22 })
+  })
+
+  it('営業日が無いときは 10〜22 時', () => {
+    const shop = { shop_time: Array.from({ length: 7 }, () => closed) }
+    expect(getShopHoursTimelineRange(getShopWeeklyHours(shop))).toEqual({ startHour: 10, endHour: 22 })
   })
 })
 
