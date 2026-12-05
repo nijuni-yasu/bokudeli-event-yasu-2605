@@ -24,3 +24,20 @@
   - 7438679061: Codex「Didn't find any major issues」（問題なしのみ）
 - **重複除外**: なし
 - **新規 RC なし**
+
+---
+
+## 評価セッション（2026-12-05 22:55・review-comments-evaluate）
+
+- **評価日時**: 2026-12-05 22:55 JST
+- **評価者**: Claude Code（`/review-comments-evaluate`）
+- **ブランチ名**: `ui/2551`
+- **PR**: #2552（対象 HEAD: 70d47b7c6 / 274c8af11）
+- **REVIEW_REQUEST_SINCE**: 2026-12-05T13:45:46Z
+- **partial**: true（Codex は usage limits のためレビューせず。Copilot には依頼しない運用）
+- **Outdated 除外件数**: 0
+- **レビュー非該当スキップ件数**: 3
+  - 7439011550: レビュー依頼の定型文（手順 12）
+  - 13:46:00Z / 13:49:08Z の Codex 通知 2 件: usage limits の案内のみで、コードへの言及なし
+- **重複除外**: なし
+- **新規 RC なし**
