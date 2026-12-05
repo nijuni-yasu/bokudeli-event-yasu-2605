@@ -183,6 +183,19 @@ service cloud.firestore {
             return (resource == null && eventMinimumParticipantsCreateValid())
                 || (resource != null && eventMinimumParticipantsManagerUpdateValid());
         }
+        // 予約申請で確定し、以後は変えられない欄（#1427 受取時刻）。Functions は Admin SDK で書くので Rules の対象外
+        function eventApplyFixedKeys() {
+            return ['event_pickup_end_datetime'];
+        }
+        function eventApplyFixedFieldsUnchanged() {
+            return !request.resource.data.diff(resource.data).affectedKeys().hasAny(eventApplyFixedKeys());
+        }
+        // コミュマネは下書きのときだけ変更・削除できる（下書きから予約申請へ切り替える書き込みも含む）
+        function eventApplyFixedFieldsManagerWriteValid() {
+            return resource == null
+                || resource.data.get('event_status', {}).get('value', null) == 'in_draft'
+                || eventApplyFixedFieldsUnchanged();
+        }
         function hasValidChatMessageBody() {
             return 'body' in request.resource.data
                 && request.resource.data.body is string
@@ -307,12 +320,14 @@ service cloud.firestore {
                 allow create, update: if isManager() && get(/databases/$(database)/documents/communities/$(community)).data.is_approved
                                     && eventMinimumParticipantsWriteValid()
                                     && eventMembersVisibleMinCountValid()
+                                    && eventApplyFixedFieldsManagerWriteValid()
                 // コミュマネは下書きイベントの削除ができる
                 allow delete: if isManager() && get(/databases/$(database)/documents/communities/$(community)/events/$(event)).data.event_status.value == 'in_draft'
                 // 予約承認・予約却下などイベントステータスを店舗が変更できる
                 allow update: if request.auth != null && resource.data.partner_id == request.auth.uid
                             && minimumParticipantsMapsEqual()
                             && eventMembersVisibleMinCountUnchangedForPartner()
+                            && eventApplyFixedFieldsUnchanged()
                 match /system/{docId} {
                     allow read, write: if false;
                 }
