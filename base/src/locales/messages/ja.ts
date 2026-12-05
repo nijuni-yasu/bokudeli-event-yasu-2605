@@ -609,8 +609,7 @@ export default {
     deadline_option_shop_subtitle: '標準・お店が決めた注文期限です',
     deadline_hint_draft:
       '※注文期限まで、参加者は「注文」と「キャンセル」ができます。早めたい場合は日付を選んでください（予約申請の{days}日後より後、15分刻み）。',
-    deadline_hint_specified:
-      '※お店の注文期限（{shopDeadline}）より早めています。この期限はお店にも伝わります。開催日時やお店を変えると指定は取り消されます。',
+    deadline_hint_specified: '※お店の注文期限（{shopDeadline}）より早めています。',
     deadline_organizer_specified: '{datetime}（主催者指定）',
     minimum_participants_judgment_date: '最小催行人数の判断日',
     minimum_participants_judgment_date_hint:
