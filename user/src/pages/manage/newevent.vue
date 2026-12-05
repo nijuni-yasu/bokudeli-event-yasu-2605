@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { getAuth } from 'firebase/auth'
-import { doc, orderBy, where } from 'firebase/firestore'
+import { orderBy, where } from 'firebase/firestore'
 import { mdiChevronRight } from '@mdi/js'
-import { db } from '@shokujii/base/firebase.js'
 import { useCommunityListStore, type CommunityListStore } from '@shokujii/base/stores/communityList.js'
+import { getUserRef } from '@shokujii/base/stores/user.js'
 import { useShopListStore } from '@shokujii/base/stores/shopList.js'
 import { getEventCreateWithShopPath, getManageEventListPath, getManageNewCommunityPath } from '@/router/utils'
 
@@ -27,7 +27,7 @@ const userId = getAuth().currentUser!.uid
 const communityListStore = useCommunityListStore(
   [
     where('enterprise_id', '==', null),
-    where('managers', 'array-contains', doc(db, 'users', userId)),
+    where('managers', 'array-contains', getUserRef(userId)),
     orderBy('community_num_members', 'desc'),
   ],
   COMMUNITY_PAGE_SIZE,
