@@ -578,3 +578,17 @@ Persistence rules still allow pickup times to be changed or deleted after reserv
 **想定工数**: M
 
 **判断理由**: 指摘の状況（店舗が却下 → 主催者が受取時刻を変えて再申請 → 店舗が却下前に開いていた画面のまま承認）で Rules が拒否するのは意図どおり。Rules が無ければ、古い画面の受取時刻・開始日時で主催者が指定し直した値を黙って上書きしてしまうため、拒否のほうが正しい。開いている画面の値でイベント全体を書き戻す実装は本 PR 以前からのもので、受取時刻以外の項目でも同じ上書きが起きうる。承認・却下をステータスだけの更新にする改修は本 PR の範囲外とする。
+
+## 評価セッション（2026-12-05 12:30・review-comments-evaluate auto）
+
+- **評価日時**: 2026-12-05 12:30 JST
+- **評価者**: Claude Code（`/review-comments-evaluate` auto モード）
+- **ブランチ名**: `feat/1427-pickup-end`
+- **PR**: [#2539](https://github.com/nijuniinc/bokudeli-event-new/pull/2539)
+- **対象**: 2026-12-05T03:16:10Z 以降のコメント（RC-13 の対応へのレビュー）
+- **Outdated 除外件数**: 0
+- **レビュー非該当スキップ件数**: 3（依頼コメント・Codex のレビュー受付「重大な問題なし」・Copilot のレビュー概要「Approval recommended」）
+- **重複除外**: なし
+- **手順 4a 自動修正**: なし（新規 RC なし）
+
+新規の指摘はなかった。Copilot は RC-13 を解決済みと判定した。概要に未解決として残る 1 件（RC-5、GitHub id 4799781760）は対応済みで、スレッドが未解決のまま残っているだけ。
