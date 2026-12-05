@@ -5,7 +5,7 @@ import { User } from '../schemas/User.js'
 import { UserPersonalInformation } from '../schemas/UserPersonalInformation.js'
 import { isPartnerSuppliedItem } from './eventItemType.js'
 import { isValidEmail, isValidPhone } from './contactFormat.js'
-import { isInShopTime } from './datetime.js'
+import { isPickupWindowInShopTime } from './eventPickup.js'
 import { EventLocationLatLng, isPartnerShopIdInDeliveryRange } from './partnerShopDeliverable.js'
 import { getReservationLeadTimeMinMillis } from './reservationLeadTime.js'
 
@@ -124,7 +124,7 @@ function validateShop(
     reasons.add('SHOP_CLOSED')
     return
   }
-  if (!isInShopTime(eventStartMillis, shop)) {
+  if (!isPickupWindowInShopTime(eventStartMillis, shop)) {
     reasons.add('SHOP_NOT_OPEN')
   }
   if (!isPartnerShopIdInDeliveryRange(shopId, location, partnerShops)) {

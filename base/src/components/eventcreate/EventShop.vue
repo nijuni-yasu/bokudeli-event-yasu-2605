@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import { type BokudeliEvent } from '@shokujii/base/stores/event.js'
 import { type BokudeliPartnerShop } from '@shokujii/base/stores/partner.js'
-import { mdiStorefrontOutline, mdiChevronRight, mdiHelpCircleOutline } from '@mdi/js'
+import { mdiStorefrontOutline, mdiStorefrontRemoveOutline, mdiChevronRight, mdiHelpCircleOutline } from '@mdi/js'
 import { convertTruncateText, postalcodeString } from '@shokujii/base/schemes/converter'
 import ConfirmDialog from '@shokujii/base/components/ConfirmDialog.vue'
 import { convertStoragePathToURL } from '@shokujii/base/utils/storage.js'
 import { getShopCoverStoragePath } from '@shokujii/common/utils/storagePaths.js'
 import { updateEventDeadlineFromShop } from '@shokujii/common/utils/eventShopDeadline.js'
-import { convertToTimeString } from '@shokujii/common/utils/datetime.js'
+import { convertToTimeString, getShopOpenRangesOnDay, type ShopOpenRange } from '@shokujii/common/utils/datetime.js'
+import { getOrderableEventStartRangesOnDay } from '@shokujii/common/utils/eventPickup.js'
+import type { PartnerShopAvailability } from '@shokujii/common/utils/partnerShopDeliverable.js'
+
+/** 店舗一覧の 1 件。距離・注文の目安・注文できない理由付き（getPartnerShopsWithAvailability の結果） */
+type EventShopListItem = BokudeliPartnerShop & PartnerShopAvailability
 
 const props = defineProps<{
-  shops: BokudeliPartnerShop[]
+  shops: EventShopListItem[]
   modelValue: BokudeliEvent
   loading: boolean
 }>()
@@ -22,13 +27,34 @@ const emit = defineEmits<{
   submit: []
 }>()
 
-const displayShops = computed(() => {
-  return props.shops.map((shop) => {
-    // const addInformation = { week: 'ここ', time: 'どうする？' }
-    // return { ...shop, ...addInformation }
-    return shop
-  })
-})
+const isUnavailable = (shop: EventShopListItem): boolean => shop.unavailable_reasons.length > 0
+
+const formatTimeRanges = (ranges: ShopOpenRange[]): string =>
+  ranges.map((r) => `${convertToTimeString(r.start)}〜${convertToTimeString(r.end)}`).join(' / ')
+
+/** 開催日の営業時間（例: 11:00〜14:00 / 17:00〜21:00）。定休日なら null、開始日時が未設定なら '' */
+const shopHoursOnEventDay = (shop: EventShopListItem): string | null => {
+  const start = event.value.event_start_datetime
+  if (start == null || start === 0) {
+    return ''
+  }
+  const ranges = getShopOpenRangesOnDay(start, shop)
+  if (ranges.length === 0) {
+    return null
+  }
+  return formatTimeRanges(ranges)
+}
+
+/** 営業時間外の店舗で、注文できる開始時刻の範囲（例: 11:00〜14:30）。開始日時が未設定なら '' */
+const orderableStartTimes = (shop: EventShopListItem): string => {
+  const start = event.value.event_start_datetime
+  if (start == null || start === 0) {
+    return ''
+  }
+  return formatTimeRanges(getOrderableEventStartRangesOnDay(start, shop))
+}
+
+const formatDistance = (distance: number): string => (Math.round(distance * 10) / 10).toFixed(1)
 
 const calculateDeadlineTime = (shop: BokudeliPartnerShop): number => {
   const startDateTime = event.value.event_start_datetime
@@ -69,14 +95,19 @@ const isOpenDeadlineDialog = ref(false)
               <span>{{ $t('event_shop.event_postalcode_desc') }}</span>
             </v-card-title>
             <v-row>
-              <v-col v-for="(item, i) of displayShops" :key="`shop_${i}`" md="4" sm="4" cols="12">
+              <v-col v-for="item of props.shops" :key="`shop_${item.shop_id}`" md="4" sm="4" cols="12" class="d-flex">
                 <v-card
-                  :class="{ 'select-border': item.partner_id == props.modelValue.partner_id }"
-                  class="mb-3 mx-0 d-flex flex-column"
-                  color="text-center cursor-pointer"
-                  height="400px"
+                  :class="{
+                    'select-border': item.shop_id === props.modelValue.shop_id,
+                    'event-shop-card--unavailable': isUnavailable(item),
+                  }"
+                  :data-shop-id="item.shop_id"
+                  class="event-shop-card mb-3 mx-0 d-flex flex-column flex-grow-1"
+                  color="text-center"
+                  min-height="400px"
                 >
                   <v-img
+                    class="event-shop-card__cover"
                     :src="convertStoragePathToURL(getShopCoverStoragePath(item.partner_id, item.shop_id))"
                     cover
                     aspect-ratio="1.91"
@@ -88,6 +119,19 @@ const isOpenDeadlineDialog = ref(false)
                   </v-card-title>
                   <v-card-text class="text-left pb-3 text-subtitle-2 shop-description text-truncate">
                     {{ convertTruncateText(item.shop_description ?? '', 40) }}
+                  </v-card-text>
+                  <v-card-text v-if="item.shop_genre" class="text-left pb-1 pt-0">
+                    <v-chip size="small" class="me-1 mb-1">
+                      {{ item.shop_genre }}
+                    </v-chip>
+                  </v-card-text>
+                  <v-card-text class="text-left text-subtitle-2 pb-1">
+                    【{{ $t('event_shop.shop_hours_on_event_day') }}】
+                    {{ shopHoursOnEventDay(item) ?? $t('event_shop.shop_closed_day') }}
+                  </v-card-text>
+                  <v-card-text class="text-left text-subtitle-2 pb-1">
+                    【{{ $t('event_shop.distance') }}】
+                    {{ $t('event_shop.distance_value', { distance: formatDistance(item.distance) }) }}
                   </v-card-text>
                   <v-card-text class="text-left text-subtitle-2 pb-1">
                     【{{ $t('order_deadline') }}】 {{ $t('days_before', item.shop_deadline_datetime.days_before) }}
@@ -115,8 +159,37 @@ const isOpenDeadlineDialog = ref(false)
                       @click="isOpenMinOrdersDialog = true"
                     />
                   </v-card-text>
-                  <!-- <v-card-text class="text-left pb-3"> 曜日：{{ item.week }} </v-card-text>
-                  <v-card-text class="text-left pb-3"> 時間：{{ item.time }} </v-card-text> -->
+                  <v-card-text class="text-left text-subtitle-2 pb-1">
+                    【{{ $t('event_shop.invoice') }}】{{
+                      item.shop_invoice_number ? $t('event_shop.invoice_yes') : $t('event_shop.invoice_no')
+                    }}
+                  </v-card-text>
+                  <div v-if="isUnavailable(item)" class="event-shop-card__unavailable mx-4 mt-2 mb-1 pa-3 text-left">
+                    <div class="event-shop-card__unavailable-title">
+                      <v-icon :icon="mdiStorefrontRemoveOutline" size="18" class="me-1" />
+                      {{ $t('event_shop.unavailable_title') }}
+                    </div>
+                    <div class="d-flex flex-wrap ga-1 mt-2">
+                      <v-chip
+                        v-for="reason in item.unavailable_reasons"
+                        :key="reason"
+                        size="small"
+                        label
+                        variant="flat"
+                        class="event-shop-card__unavailable-reason"
+                      >
+                        {{ $t(`event_shop.unavailable_reason.${reason}`) }}
+                      </v-chip>
+                    </div>
+                    <template v-if="item.unavailable_reasons.includes('SHOP_OUTSIDE_HOURS')">
+                      <div v-if="orderableStartTimes(item) !== ''" class="event-shop-card__orderable-time mt-2">
+                        {{ $t('event_shop.orderable_start_times', { times: orderableStartTimes(item) }) }}
+                      </div>
+                      <div class="text-caption text-medium-emphasis mt-1">
+                        {{ $t('event_shop.unavailable_pickup_window_hint') }}
+                      </div>
+                    </template>
+                  </div>
                   <v-spacer />
                   <div class="text-center">
                     <v-btn
@@ -124,7 +197,7 @@ const isOpenDeadlineDialog = ref(false)
                       class="ma-3"
                       size="large"
                       elevation="5"
-                      :disabled="event.event_status.value !== 'in_draft'"
+                      :disabled="event.event_status.value !== 'in_draft' || isUnavailable(item)"
                       @click="submit(item)"
                     >
                       {{ $t('event_shop.button_selected') }}
@@ -135,7 +208,7 @@ const isOpenDeadlineDialog = ref(false)
                       variant="outlined"
                       class="ma-3"
                       :append-icon="mdiChevronRight"
-                      :disabled="event.event_status.value !== 'in_draft'"
+                      :disabled="event.event_status.value !== 'in_draft' || isUnavailable(item)"
                       @click="submit(item)"
                     >
                       {{ $t('event_shop.button_check_menu') }}
@@ -174,5 +247,44 @@ const isOpenDeadlineDialog = ref(false)
 /* flex 子要素内で 1 行省略（text-truncate）が効くようにする */
 .shop-description {
   min-width: 0;
+}
+
+/* 注文できない店舗: 画像と本文をグレーアウトし、理由の枠だけは読みやすく残す */
+.event-shop-card--unavailable {
+  .event-shop-card__cover {
+    filter: grayscale(1);
+    opacity: 0.6;
+  }
+
+  :deep(.v-card-title),
+  .v-card-text {
+    opacity: 0.7;
+  }
+}
+
+/* 理由の枠は赤ではなく濃い灰色で、グレーアウトしたカードになじませる */
+.event-shop-card__unavailable {
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+  color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
+}
+
+.event-shop-card__unavailable-title {
+  display: flex;
+  align-items: center;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.event-shop-card__unavailable-reason {
+  background: rgba(var(--v-theme-on-surface), 0.7);
+  color: rgb(var(--v-theme-surface));
+}
+
+.event-shop-card__orderable-time {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.4;
 }
 </style>
