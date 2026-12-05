@@ -72,6 +72,8 @@ const props = defineProps<{
   communityAccount: string
   eventId?: string
   step?: string
+  /** 新規作成で選んでおく店舗（店舗ページから来たとき。#963） */
+  initialShopId?: string
   resolveFormsPath: ResolveManageCommunityFormsPathFn
 }>()
 
@@ -408,6 +410,36 @@ watch(stepper, async (newStep, oldStep) => {
     card.scrollIntoView({ block: 'center' })
   } else if (shopStepScrollY.value != null) {
     window.scrollTo({ top: shopStepScrollY.value })
+  }
+})
+
+/**
+ * 店舗ページから来たときの店舗（#963）。ステップ 2 に初めて入り、店舗一覧がそろった時点で一度だけ選ぶ。
+ * 開催地・日時で注文できないときは選ばず、理由付きの店舗カードへスクロールして選び直してもらう。
+ * 初期化時に選ぶと、あとから入る郵便番号の反映で選択が外れるため、ステップ 2 まで待つ。
+ */
+const pendingInitialShopId = ref(props.eventId == null ? (props.initialShopId ?? '') : '')
+watch([stepper, shops], async ([step, list]) => {
+  const shopId = pendingInitialShopId.value
+  if (shopId === '' || step !== 2 || list == null || event.value == null) {
+    return
+  }
+  pendingInitialShopId.value = ''
+  const shop = list.find((s) => s.shop_id === shopId)
+  if (shop != null && shop.unavailable_reasons.length === 0) {
+    event.value.shop_id = shop.shop_id
+    event.value.partner_id = shop.partner_id
+    event.value.shop_name = shop.shop_name ?? ''
+    updateEventDeadlineFromShop(event.value, shop)
+  } else {
+    showNotification(
+      shop != null ? $t('event_edit.initial_shop_unavailable') : $t('event_edit.initial_shop_not_found'),
+      'warning',
+    )
+  }
+  await waitForStepperTransitionEnd()
+  if (stepper.value === 2) {
+    document.querySelector<HTMLElement>(`[data-shop-id="${CSS.escape(shopId)}"]`)?.scrollIntoView({ block: 'center' })
   }
 })
 

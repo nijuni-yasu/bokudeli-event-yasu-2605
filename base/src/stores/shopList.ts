@@ -9,7 +9,7 @@ import {
   type QueryDocumentSnapshot,
 } from 'firebase/firestore'
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { db } from '@shokujii/base/firebase'
 import { shopConverter, type BokudeliPartnerShop } from '@shokujii/base/stores/partner.js'
 import { TaskExecutor } from '@shokujii/base/utils/executors'
@@ -80,6 +80,32 @@ export const useShopListStore = (filters: QueryConstraint[], pageSize?: number) 
       next()
     }
 
+    /**
+     * @param timeout [ms]
+     * @returns 読み込みが終わった店舗一覧（読み込みに失敗したときは空配列）
+     * @throws Error 時間内に読み込みが終わらなかったとき
+     */
+    const getLoadedShops = async (timeout: number = 5000): Promise<BokudeliPartnerShop[]> => {
+      return await new Promise((resolve, reject) => {
+        let unwatch: (() => void) | undefined
+        const timeoutId = setTimeout(() => {
+          unwatch?.()
+          reject(new Error(`Shops not loaded within ${timeout}ms`))
+        }, timeout)
+        unwatch = watch(
+          shops,
+          (s) => {
+            if (s != null) {
+              clearTimeout(timeoutId)
+              unwatch?.()
+              resolve(s)
+            }
+          },
+          { immediate: true },
+        )
+      })
+    }
+
     reload()
 
     return {
@@ -89,6 +115,7 @@ export const useShopListStore = (filters: QueryConstraint[], pageSize?: number) 
       loadError,
       reload,
       next,
+      getLoadedShops,
     }
   })
   return store()
