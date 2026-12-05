@@ -22,16 +22,13 @@ const emit = defineEmits<{
     <v-btn block variant="outlined" :prepend-icon="mdiContentCopy" @click="emit('copy')">
       {{ $t('manage.copy_event') }}
     </v-btn>
-    <!-- 取り消せない操作は区切り線の下に置き、弱めに見せる（#2549） -->
-    <template v-if="canDelete || canCancel">
-      <v-divider class="my-1" />
-      <v-btn v-if="canDelete" block variant="text" color="secondary" :prepend-icon="mdiDelete" @click="emit('delete')">
-        {{ $t('manage.event.delete') }}
-      </v-btn>
-      <v-btn v-if="canCancel" block variant="text" color="secondary" :prepend-icon="mdiCancel" @click="emit('cancel')">
-        {{ $t('manage.event.cancel') }}
-      </v-btn>
-    </template>
+    <!-- 取り消せない操作は赤枠にして、設定・コピーと見分けられるようにする（#2549） -->
+    <v-btn v-if="canDelete" block variant="outlined" color="error" :prepend-icon="mdiDelete" @click="emit('delete')">
+      {{ $t('manage.event.delete') }}
+    </v-btn>
+    <v-btn v-if="canCancel" block variant="outlined" color="error" :prepend-icon="mdiCancel" @click="emit('cancel')">
+      {{ $t('manage.event.cancel') }}
+    </v-btn>
   </div>
 </template>
 

@@ -27,11 +27,18 @@ const props = defineProps<{
 
 const { t: $t } = useI18n()
 
-type SummaryRow = { label: string; value: string }
+/** value が null のときは「未設定」を薄く出す。note は値の下に小さく添える補足 */
+type SummaryRow = { label: string; value: string | null; note?: string }
 type SummarySection = { title: string; to: string; rows: SummaryRow[] }
 
-const orNotSet = (value: string | undefined | null): string =>
-  value != null && value.trim() !== '' ? value : $t('event_settings_summary.not_set')
+const orNull = (value: string | undefined | null): string | null =>
+  value != null && value.trim() !== '' ? value : null
+
+/** 空でない値だけを改行でつなぐ（主催者・請求先を 1 行 1 項目で見せる） */
+const joinLines = (values: (string | undefined | null)[]): string | null => {
+  const lines = values.filter((v): v is string => orNull(v) != null)
+  return lines.length > 0 ? lines.join('\n') : null
+}
 
 const paymentText = computed(() => {
   const e = props.event
@@ -56,36 +63,26 @@ const minimumParticipantsText = computed(() => {
   })
 })
 
-const pickupText = computed(() => {
+const pickupRow = computed<SummaryRow>(() => {
   const e = props.event
-  const window = convertToDuration(getEventPickupStartDatetime(e), getEventPickupEndDatetime(e))
-  return isEventPickupEndSpecified(e) ? $t('event_settings_summary.pickup_end_specified', { window }) : window
-})
-
-const deadlineText = computed(() => {
-  const e = props.event
-  const deadline = convertToDatetimeWeekdayShort(e.event_deadline_datetime)
-  if (isOrganizerDeadlineApplied(e) && e.event_shop_deadline_datetime != null) {
-    return $t('event_settings_summary.deadline_specified', {
-      datetime: deadline,
-      shopDeadline: convertToDatetimeWeekdayShort(e.event_shop_deadline_datetime),
-    })
+  return {
+    label: $t('event_settings_summary.pickup_end'),
+    value: convertToDuration(getEventPickupStartDatetime(e), getEventPickupEndDatetime(e)),
+    note: isEventPickupEndSpecified(e) ? $t('event_settings_summary.pickup_end_note') : undefined,
   }
-  return deadline
 })
 
-const organizerText = computed(() => {
+const deadlineRow = computed<SummaryRow>(() => {
   const e = props.event
-  const parts = [e.organizer_fullname, e.organizer_company, e.organizer_email].filter(
-    (v): v is string => v != null && v.trim() !== '',
-  )
-  return orNotSet(parts.join(' / '))
-})
-
-const billText = computed(() => {
-  const e = props.event
-  const parts = [e.bill_fullname, e.bill_email].filter((v): v is string => v != null && v.trim() !== '')
-  return orNotSet(parts.join(' / '))
+  const shopDeadline = e.event_shop_deadline_datetime
+  return {
+    label: $t('event_settings_summary.deadline'),
+    value: convertToDatetimeWeekdayShort(e.event_deadline_datetime),
+    note:
+      isOrganizerDeadlineApplied(e) && shopDeadline != null
+        ? $t('event_settings_summary.deadline_note', { shopDeadline: convertToDatetimeWeekdayShort(shopDeadline) })
+        : undefined,
+  }
 })
 
 const sections = computed<SummarySection[]>(() => {
@@ -103,7 +100,7 @@ const sections = computed<SummarySection[]>(() => {
     },
   ]
   if (e.event_payment === 'community_bill') {
-    detailRows.push({ label: $t('event_settings_summary.bill'), value: billText.value })
+    detailRows.push({ label: $t('event_settings_summary.bill'), value: joinLines([e.bill_fullname, e.bill_email]) })
   }
   return [
     {
@@ -115,12 +112,15 @@ const sections = computed<SummarySection[]>(() => {
       title: $t('event_settings_summary.section_shop_notice'),
       to: props.shopNoticePath,
       rows: [
-        { label: $t('event_settings_summary.pickup_end'), value: pickupText.value },
-        { label: $t('event_settings_summary.deadline'), value: deadlineText.value },
-        { label: $t('event_settings_summary.organizer_memo'), value: orNotSet(e.organizer_memo) },
-        { label: $t('event_settings_summary.organizer'), value: organizerText.value },
-        { label: $t('event_settings_summary.phone_personal'), value: orNotSet(e.organizer_phone_personal) },
-        { label: $t('event_settings_summary.phone_company'), value: orNotSet(e.organizer_phone_company) },
+        pickupRow.value,
+        deadlineRow.value,
+        { label: $t('event_settings_summary.organizer_memo'), value: orNull(e.organizer_memo) },
+        {
+          label: $t('event_settings_summary.organizer'),
+          value: joinLines([e.organizer_fullname, e.organizer_company, e.organizer_email]),
+        },
+        { label: $t('event_settings_summary.phone_personal'), value: orNull(e.organizer_phone_personal) },
+        { label: $t('event_settings_summary.phone_company'), value: orNull(e.organizer_phone_company) },
       ],
     },
   ]
@@ -129,42 +129,91 @@ const sections = computed<SummarySection[]>(() => {
 
 <template>
   <v-card variant="outlined" class="event-settings-summary">
-    <v-card-title class="text-h6">{{ $t('event_settings_summary.title') }}</v-card-title>
-    <template v-for="section in sections" :key="section.title">
-      <v-divider />
-      <div class="d-flex align-center justify-space-between px-4 pt-3">
-        <span class="text-subtitle-1 font-weight-bold">{{ section.title }}</span>
+    <v-card-title class="text-h5 pb-1">{{ $t('event_settings_summary.title') }}</v-card-title>
+    <section v-for="section in sections" :key="section.title" class="event-settings-summary__section">
+      <div class="event-settings-summary__section-head">
+        <h3 class="event-settings-summary__section-title">{{ section.title }}</h3>
         <v-btn variant="text" size="small" color="primary" :to="section.to" :append-icon="mdiChevronRight">
           {{ $t('event_settings_summary.open_settings') }}
         </v-btn>
       </div>
-      <dl class="px-4 pb-3">
+      <dl class="event-settings-summary__list">
         <div v-for="row in section.rows" :key="row.label" class="event-settings-summary__row">
-          <dt class="text-medium-emphasis">{{ row.label }}</dt>
-          <dd>{{ row.value }}</dd>
+          <dt class="text-body-2 text-medium-emphasis">{{ row.label }}</dt>
+          <dd>
+            <span v-if="row.value != null" class="event-settings-summary__value text-high-emphasis">{{
+              row.value
+            }}</span>
+            <span v-else class="text-disabled">{{ $t('event_settings_summary.not_set') }}</span>
+            <span v-if="row.note != null" class="event-settings-summary__note text-caption text-medium-emphasis">
+              {{ row.note }}
+            </span>
+          </dd>
         </div>
       </dl>
-    </template>
+    </section>
   </v-card>
 </template>
 
 <style scoped>
+.event-settings-summary__section {
+  padding: 0.75rem 1rem 0.5rem;
+}
+
+.event-settings-summary__section + .event-settings-summary__section {
+  border-block-start: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.event-settings-summary__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.25rem;
+}
+
+/* 見出しの左に primary の縦線を付け、まとまりの区切りを見つけやすくする */
+.event-settings-summary__section-title {
+  border-inline-start: 3px solid rgb(var(--v-theme-primary));
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+  padding-inline-start: 0.5rem;
+}
+
+.event-settings-summary__list {
+  margin: 0;
+}
+
 .event-settings-summary__row {
   display: grid;
-  grid-template-columns: 12rem 1fr;
+  grid-template-columns: 10rem minmax(0, 1fr);
   gap: 0.25rem 1rem;
-  padding: 0.375rem 0;
+  align-items: baseline;
+  padding-block: 0.625rem;
+}
+
+.event-settings-summary__row + .event-settings-summary__row {
+  border-block-start: 1px dashed rgba(var(--v-border-color), var(--v-border-opacity));
 }
 
 .event-settings-summary__row dd {
   margin: 0;
-  white-space: pre-wrap;
   word-break: break-word;
+}
+
+.event-settings-summary__value {
+  white-space: pre-wrap;
+}
+
+.event-settings-summary__note {
+  display: block;
+  margin-block-start: 0.125rem;
 }
 
 @media (max-width: 599px) {
   .event-settings-summary__row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>
