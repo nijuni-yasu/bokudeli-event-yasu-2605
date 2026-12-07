@@ -5,6 +5,8 @@ import ShopHoursTimeline from '@/components/shop/ShopHoursTimeline.vue'
 import ShopOrderTerms from '@/components/shop/ShopOrderTerms.vue'
 import { useShopListStore } from '@shokujii/base/stores/shopList.js'
 import { usePartnerStore } from '@shokujii/base/stores/partner.js'
+import { useServiceFormatListStore } from '@shokujii/base/stores/serviceFormatList.js'
+import { serviceFormatOrder, type ServiceFormatType } from '@shokujii/common/schemas/PartnerServiceFormat.js'
 import { convertStoragePathToURL } from '@shokujii/base/utils/storage.js'
 import MenuCard from '@shokujii/base/components/MenuCard.vue'
 import { getShopCoverStoragePath } from '@shokujii/common/utils/storagePaths.js'
@@ -20,16 +22,42 @@ const router = useRouter()
 
 const shopId = computed(() => (typeof route.params.shopId === 'string' ? route.params.shopId : ''))
 
-// 一覧と同じ店舗一覧を使う（店舗 ID だけでは partner を引けないため）
+// 一覧と同じ店舗一覧・業態を使う（店舗 ID だけでは partner を引けないため）
 const shopListStore = useShopListStore([])
+const serviceFormatListStore = useServiceFormatListStore()
+void serviceFormatListStore.load()
 
-/** 表示する店舗。読み込み中は undefined、見つからない・非公開なら null */
+/** 店舗の受け付けている業態（デリバリー → テイクアウト → イートイン）。読み込み中は null */
+const acceptingFormats = computed(() => {
+  const formatsByShopId = serviceFormatListStore.formatsByShopId
+  if (formatsByShopId == null) {
+    return null
+  }
+  return (formatsByShopId.get(shopId.value) ?? [])
+    .filter((format) => format.is_accepting)
+    .sort((a, b) => serviceFormatOrder(a.service_format_id) - serviceFormatOrder(b.service_format_id))
+})
+
+/** 表示する店舗。読み込み中は undefined、見つからない・非公開・受け付けている業態が無いなら null */
 const shop = computed(() => {
-  if (shopListStore.shops == null) {
+  if (shopListStore.shops == null || acceptingFormats.value == null) {
     return undefined
+  }
+  if (acceptingFormats.value.length === 0) {
+    return null
   }
   return shopListStore.shops.find((s) => s.shop_id === shopId.value && s.is_approved && s.is_open) ?? null
 })
+const loadError = computed(() => shopListStore.loadError || serviceFormatListStore.loadError)
+
+/** 営業時間・注文条件を表示する業態（15 §4.3.7）。初期値は先頭の業態 */
+const selectedType = ref<ServiceFormatType | null>(null)
+const selectedFormat = computed(
+  () =>
+    acceptingFormats.value?.find((format) => format.service_format_id === selectedType.value) ??
+    acceptingFormats.value?.[0] ??
+    null,
+)
 
 const partnerStore = computed(() => (shop.value == null ? null : usePartnerStore(shop.value.partner_id)))
 /** メニュー（読み込み中は null） */
@@ -38,8 +66,20 @@ const menus = computed(() => partnerStore.value?.menus ?? null)
 const coverUrl = computed(() =>
   shop.value == null ? '' : convertStoragePathToURL(getShopCoverStoragePath(shop.value.partner_id, shop.value.shop_id)),
 )
-const weeklyHours = computed(() => (shop.value == null ? [] : getShopWeeklyHours(shop.value)))
-const deliveryRanges = computed(() => (shop.value == null ? [] : getShopDeliveryRanges(shop.value)))
+const weeklyHours = computed(() =>
+  selectedFormat.value == null ? [] : getShopWeeklyHours({ shop_time: selectedFormat.value.hours }),
+)
+/** 配達距離ごとの注文の目安。デリバリー以外は出さない */
+const deliveryRanges = computed(() =>
+  selectedFormat.value?.service_format_id === 'delivery'
+    ? getShopDeliveryRanges(selectedFormat.value.range_min_orders ?? [])
+    : [],
+)
+const deadlineRule = computed(() =>
+  selectedFormat.value == null
+    ? null
+    : getShopDeadlineRule({ shop_deadline_datetime: selectedFormat.value.order_deadline }),
+)
 const todayDayOfWeek = getTodayDayOfWeek()
 const address = computed(() =>
   shop.value == null ? '' : [shop.value.shop_address_base, shop.value.shop_address_detail].filter(Boolean).join(' '),
@@ -52,15 +92,15 @@ const createEvent = () => {
 </script>
 
 <template>
-  <v-row v-if="shop === undefined" class="justify-center">
-    <v-col cols="auto" class="my-12">
-      <v-progress-circular indeterminate color="primary" />
-    </v-col>
-  </v-row>
-  <v-row v-else-if="shopListStore.loadError" class="justify-center">
+  <v-row v-if="loadError" class="justify-center">
     <v-col cols="12" md="10" class="text-center my-12">
       <p class="text-h6 mb-4">{{ $t('shop_page.load_error') }}</p>
       <v-btn variant="outlined" color="primary" :to="getShopListPath()">{{ $t('shop_page.back_to_list') }}</v-btn>
+    </v-col>
+  </v-row>
+  <v-row v-else-if="shop === undefined" class="justify-center">
+    <v-col cols="auto" class="my-12">
+      <v-progress-circular indeterminate color="primary" />
     </v-col>
   </v-row>
   <v-row v-else-if="shop === null" class="justify-center">
@@ -84,6 +124,18 @@ const createEvent = () => {
           <v-card-text class="pt-4">
             <v-chip v-if="shop.shop_genre" size="small" class="mb-2">{{ shop.shop_genre }}</v-chip>
             <h1 class="text-h4 font-weight-black text-high-emphasis">{{ shop.shop_name }}</h1>
+            <div class="d-flex flex-wrap ga-1 mt-2">
+              <v-chip
+                v-for="format in acceptingFormats"
+                :key="format.service_format_id"
+                size="small"
+                label
+                color="primary"
+                variant="flat"
+              >
+                {{ $t(`service_format.types.${format.service_format_id}`) }}
+              </v-chip>
+            </div>
             <p v-if="shop.shop_description" class="shop-page__description text-body-1 mt-3">
               {{ shop.shop_description }}
             </p>
@@ -100,6 +152,21 @@ const createEvent = () => {
 
     <v-row class="justify-center">
       <v-col cols="12" md="10">
+        <v-btn-toggle
+          v-if="(acceptingFormats?.length ?? 0) > 1"
+          :model-value="selectedFormat?.service_format_id"
+          mandatory
+          color="primary"
+          variant="outlined"
+          density="comfortable"
+          divided
+          class="mb-4"
+          @update:model-value="(value: ServiceFormatType) => (selectedType = value)"
+        >
+          <v-btn v-for="format in acceptingFormats" :key="format.service_format_id" :value="format.service_format_id">
+            {{ $t(`service_format.types.${format.service_format_id}`) }}
+          </v-btn>
+        </v-btn-toggle>
         <v-row>
           <v-col cols="12" md="7">
             <v-card class="shop-page__panel h-100">
@@ -115,8 +182,9 @@ const createEvent = () => {
                 <v-icon :icon="mdiMopedOutline" size="20" />{{ $t('shop_page.section_order') }}
               </h2>
               <ShopOrderTerms
+                v-if="deadlineRule != null"
                 :delivery-ranges="deliveryRanges"
-                :deadline-rule="getShopDeadlineRule(shop)"
+                :deadline-rule="deadlineRule"
                 :address="address"
                 :has-invoice="(shop.shop_invoice_number ?? '') !== ''"
               />

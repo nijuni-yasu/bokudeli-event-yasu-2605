@@ -78,7 +78,7 @@ async function createTemplateDataForApplyingOrder(
   const [order_count, order_total_price, orders] = await createOrdersForOrderDeadline(event)
   const event_start_datetime = event.event_start_datetime
   const date = convertToDateWeekdayShort(event_start_datetime)
-  const serviceFormatMailFields = await getServiceFormatMailFields(event)
+  const serviceFormatMailFields = getServiceFormatMailFields(event)
   const event_deadline_datetime = formatEventDeadlineForShopMail(event)
 
   return {

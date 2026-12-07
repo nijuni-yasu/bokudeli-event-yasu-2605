@@ -94,7 +94,7 @@ async function createTemplateDataForOrderDeadline(event: ShokujiiEvent): Promise
   const [order_count, order_total_price, orders] = await createOrdersForOrderDeadline(event)
   const event_start_datetime = event.event_start_datetime
   const date = convertToDateWeekdayShort(event_start_datetime)
-  const serviceFormatMailFields = await getServiceFormatMailFields(event)
+  const serviceFormatMailFields = getServiceFormatMailFields(event)
   const event_deadline_datetime = formatEventDeadlineForShopMail(event)
   const event_url = await getEventUrlForEvent(event)
   if (event_url == null && isEnterpriseEvent(event)) {
@@ -135,7 +135,7 @@ async function createTemplateDataForOrganizersOrderDeadline(event: ShokujiiEvent
   const event_start_datetime = event.event_start_datetime
   const date = convertToDateWeekdayShort(event_start_datetime)
   const event_deadline_datetime = formatEventDeadlineForShopMail(event)
-  const serviceFormatMailFields = await getServiceFormatMailFields(event)
+  const serviceFormatMailFields = getServiceFormatMailFields(event)
   const event_url = await getEventUrlForEvent(event)
   if (event_url == null && isEnterpriseEvent(event)) {
     logger.error('Enterprise host unresolved for organizer order deadline mail', {

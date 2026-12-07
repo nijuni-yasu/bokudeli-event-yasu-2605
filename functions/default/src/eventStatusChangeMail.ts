@@ -63,7 +63,7 @@ export async function createTemplateDataForOrderDeadline(event: ShokujiiEvent) {
 
   const eventStartDateTime = event.event_start_datetime
   const date = convertToDateWeekdayShort(eventStartDateTime)
-  const serviceFormatMailFields = await getServiceFormatMailFields(event)
+  const serviceFormatMailFields = getServiceFormatMailFields(event)
   const eventDeadlineDateTime = formatEventDeadlineForShopMail(event)
   const event_url = await getEventUrlForEvent(event)
   if (event_url == null && isEnterpriseEvent(event)) {

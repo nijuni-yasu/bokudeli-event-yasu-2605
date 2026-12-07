@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { useServiceFormatListStore } from '@shokujii/base/stores/serviceFormatList.js'
-import { resolveEventServiceFormatType } from '@shokujii/base/utils/serviceFormatLabels.js'
+import { resolveEventServiceFormatId } from '@shokujii/common/utils/serviceFormatEvent.js'
 import { orderBy, where, type QueryConstraint } from 'firebase/firestore'
 import { useEventListStore, type EventListStore } from '@shokujii/base/stores/eventList.js'
 import type { BokudeliEvent } from '@shokujii/base/stores/event.js'
@@ -82,12 +81,8 @@ const showApplyingFilter = computed(() => isQueryFlagActive(route.query.status, 
 const events = computed(() => eventListStore.value.eventStores?.flatMap((store) => store.event ?? []) ?? null)
 
 /** 業態のラベル（表示のみ。15 §5.4） */
-const serviceFormatListStore = useServiceFormatListStore()
-void serviceFormatListStore.load()
-const serviceFormatLabel = (event: BokudeliEvent): string => {
-  const type = resolveEventServiceFormatType(event, serviceFormatListStore.formatsByShopId)
-  return type == null ? '' : $t(`service_format.types.${type}`)
-}
+const serviceFormatLabel = (event: BokudeliEvent): string =>
+  $t(`service_format.types.${resolveEventServiceFormatId(event)}`)
 
 const filteredEvents = computed(() => {
   if (events.value == null) {

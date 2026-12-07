@@ -2,8 +2,8 @@
 import { orderBy, where, type QueryConstraint } from 'firebase/firestore'
 import { useOrderListStore, type OrderListStore } from '@shokujii/base/stores/orderList.js'
 import { useEventStore } from '@shokujii/base/stores/event.js'
-import { useServiceFormatListStore } from '@shokujii/base/stores/serviceFormatList.js'
-import { resolveEventServiceFormatType } from '@shokujii/base/utils/serviceFormatLabels.js'
+import { resolveEventServiceFormatId } from '@shokujii/common/utils/serviceFormatEvent.js'
+import type { ServiceFormatType } from '@shokujii/common/schemas/PartnerServiceFormat.js'
 import { convertToDatetime } from '@shokujii/common/utils/datetime.js'
 import type { EventMemberOrder } from '@shokujii/common/schemas/EventMemberOrder.js'
 import { getEventUrl } from '@/utils/urls'
@@ -70,23 +70,14 @@ type EventSummary = {
   communityName: string
   communityAccount: string
   shopName: string
-  shopId: string
-  serviceFormatId?: string
+  serviceFormatId?: ServiceFormatType
 }
 
 /** 業態のラベル（表示のみ。15 §5.4） */
-const serviceFormatListStore = useServiceFormatListStore()
-void serviceFormatListStore.load()
-const serviceFormatLabel = (summary: EventSummary | undefined): string => {
-  if (summary == null) {
-    return ''
-  }
-  const type = resolveEventServiceFormatType(
-    { shop_id: summary.shopId, service_format_id: summary.serviceFormatId },
-    serviceFormatListStore.formatsByShopId,
-  )
-  return type == null ? '' : $t(`service_format.types.${type}`)
-}
+const serviceFormatLabel = (summary: EventSummary | undefined): string =>
+  summary == null
+    ? ''
+    : $t(`service_format.types.${resolveEventServiceFormatId({ service_format_id: summary.serviceFormatId })}`)
 
 /** 表示行の event_id だけを解決する。旧 manager のような全コミュニティ走査はしない。 */
 const eventSummaries = ref<Map<string, EventSummary>>(new Map())
@@ -118,7 +109,6 @@ watch(
               communityName: event.community_name,
               communityAccount: event.community_account,
               shopName: event.shop_name ?? '',
-              shopId: event.shop_id,
               serviceFormatId: event.service_format_id,
             },
           }

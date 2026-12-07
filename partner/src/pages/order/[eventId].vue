@@ -34,7 +34,7 @@ import {
   isEventPickupEndSpecified,
 } from '@shokujii/common/utils/eventPickup.js'
 import { isOrganizerDeadlineApplied } from '@shokujii/common/utils/eventShopDeadline.js'
-import { resolveEventServiceFormatType } from '@shokujii/base/utils/serviceFormatLabels.js'
+import { resolveEventServiceFormatId } from '@shokujii/common/utils/serviceFormatEvent.js'
 
 const router = useRouter()
 const { t: $t } = useI18n()
@@ -57,17 +57,10 @@ if (!isAuthorized) {
   void router.replace(getOrderPath())
 }
 
-/**
- * イベントの業態（#2565）。業態のない既存イベントはデリバリー。null = 業態の読み込み中。
- * 開催後のイベントの業態は削除できるため、読み込み後に見つからなければメールと同じくデリバリーの文言にする
- */
-const serviceFormatType = computed(() => {
-  const formatsByShop = partnerStore.serviceFormatsByShop
-  if (eventStore.event == null) {
-    return null
-  }
-  return resolveEventServiceFormatType(eventStore.event, formatsByShop) ?? (formatsByShop == null ? null : 'delivery')
-})
+/** イベントの業態（#2565）。業態のない既存イベントはデリバリー。null = イベントの読み込み中 */
+const serviceFormatType = computed(() =>
+  eventStore.event == null ? null : resolveEventServiceFormatId(eventStore.event),
+)
 
 /** 日時の表示（15 §5.2）。デリバリーは受取枠、テイクアウトは受取時刻、イートインは来店（開始〜終了） */
 const eventDateText = computed<string | null>(() => {

@@ -5,12 +5,15 @@ import { useValidators } from '@shokujii/base/composable/validators'
 import { fetchLocationByPostalcode, type LatLogLocation } from '@shokujii/base/utils/fetchLocation'
 import { reportClientError } from '@shokujii/base/utils/reportClientError.js'
 import ShopListCard from '@shokujii/base/components/shop/ShopListCard.vue'
+import { useServiceFormatListStore } from '@shokujii/base/stores/serviceFormatList.js'
 import { getPublicShopList } from '@shokujii/common/utils/partnerShopDeliverable.js'
 
 const { postalCodeValidator } = useValidators()
 
-// イベント編集の店舗選択と同じく全店舗を読み、承認済み・営業中かどうかは getPublicShopList で絞る
+// イベント編集の店舗選択と同じく全店舗と業態を読み、承認済み・営業中・受け付けている業態があるかは getPublicShopList で絞る
 const shopListStore = useShopListStore([])
+const serviceFormatListStore = useServiceFormatListStore()
+void serviceFormatListStore.load()
 
 const postalcode = ref('')
 const location = ref<LatLogLocation | null>(null)
@@ -43,7 +46,14 @@ watch(postalcode, async (value) => {
   }
 })
 
-const shops = computed(() => getPublicShopList(location.value, shopListStore.shops))
+/** null = 店舗か業態の読み込み中 */
+const shops = computed(() => {
+  const formatsByShopId = serviceFormatListStore.formatsByShopId
+  return shopListStore.shops == null || formatsByShopId == null
+    ? null
+    : getPublicShopList(location.value, shopListStore.shops, formatsByShopId)
+})
+const loadError = computed(() => shopListStore.loadError || serviceFormatListStore.loadError)
 </script>
 
 <template>
@@ -70,13 +80,13 @@ const shops = computed(() => getPublicShopList(location.value, shopListStore.sho
       <p v-if="isLocationNotFound" class="text-body-2 text-error mt-2">{{ $t('shoplist.postalcode_not_found') }}</p>
     </v-col>
   </v-row>
-  <v-row v-if="shopListStore.shops == null" class="justify-center">
+  <v-row v-if="loadError" class="justify-center">
+    <v-col cols="12" md="10" class="text-center my-8">{{ $t('shoplist.load_error') }}</v-col>
+  </v-row>
+  <v-row v-else-if="shops == null" class="justify-center">
     <v-col cols="auto" class="my-8">
       <v-progress-circular indeterminate color="primary" />
     </v-col>
-  </v-row>
-  <v-row v-else-if="shopListStore.loadError" class="justify-center">
-    <v-col cols="12" md="10" class="text-center my-8">{{ $t('shoplist.load_error') }}</v-col>
   </v-row>
   <v-row v-else-if="shops.length === 0" class="justify-center">
     <v-col cols="12" md="10" class="text-center my-8">{{ $t('shoplist.empty') }}</v-col>
