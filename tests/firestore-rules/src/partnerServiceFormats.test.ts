@@ -18,13 +18,11 @@ let testEnv: RulesTestEnvironment
 const formatData = {
   partner_id: PARTNER_A,
   shop_id: 'shop-1',
-  name: '平日ランチ',
-  service_format: 'takeout',
-  weekdays: [1, 2, 3],
-  time_start: '11:00',
-  time_end: '14:00',
-  menu_list_ids: ['list-1'],
-  order_deadline: { kind: 'minutes_before', minutes_before: 60 },
+  service_format: 'delivery',
+  is_accepting: true,
+  hours: Array(7).fill({ is_open: true, time_start: '11:00', time_end: '14:00', time_start2: '', time_end2: '' }),
+  order_deadline: { days_before: 1, time: 53100000 },
+  menu_list_id: 'list-1',
 }
 
 const formatsOf = (uid: string | null) => {
@@ -50,12 +48,12 @@ describe('partners/{partner_id}/shops/{shop}/service_formats', () => {
         .firestore()
         .doc('configs/global')
         .set({ support_user_ids: [SUPPORT_USER] })
-      await context.firestore().doc(`${FORMATS_PATH}/existing`).set(formatData)
+      await context.firestore().doc(`${FORMATS_PATH}/delivery`).set(formatData)
     })
   })
 
   it('誰でも読める', async () => {
-    await assertSucceeds(formatsOf(null).doc('existing').get())
+    await assertSucceeds(formatsOf(null).doc('delivery').get())
     await assertSucceeds(formatsOf(null).get())
   })
 
@@ -65,12 +63,12 @@ describe('partners/{partner_id}/shops/{shop}/service_formats', () => {
 
   it('店舗本人も直接は作成・変更・削除できない', async () => {
     const formats = formatsOf(PARTNER_A)
-    await assertFails(formats.doc('new').set(formatData))
-    await assertFails(formats.doc('existing').update({ name: '夜' }))
-    await assertFails(formats.doc('existing').delete())
+    await assertFails(formats.doc('takeout').set(formatData))
+    await assertFails(formats.doc('delivery').update({ is_accepting: false }))
+    await assertFails(formats.doc('delivery').delete())
   })
 
   it('サポートも直接は書けない', async () => {
-    await assertFails(formatsOf(SUPPORT_USER).doc('new').set(formatData))
+    await assertFails(formatsOf(SUPPORT_USER).doc('takeout').set(formatData))
   })
 })

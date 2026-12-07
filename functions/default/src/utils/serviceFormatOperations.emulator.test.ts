@@ -1,25 +1,22 @@
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { initializeApp, deleteApp } from 'firebase-admin/app'
-import { getFirestore, Timestamp } from 'firebase-admin/firestore'
+import { getFirestore } from 'firebase-admin/firestore'
 import type { UpsertServiceFormatRequest } from '@shokujii/common/apis/serviceFormat.js'
 import { PartnerShop } from '@shokujii/common/schemas/PartnerShop.js'
 import { PartnerMenuList } from '@shokujii/common/schemas/PartnerMenuList.js'
-import { upsertServiceFormatHandler, deleteServiceFormatHandler } from './serviceFormatOperations.js'
+import { upsertServiceFormatHandler } from './serviceFormatOperations.js'
 import { Partner } from '../stores/partner.js'
 
 const PARTNER = 'partner-a'
 const auth = { uid: PARTNER }
+const day = { is_open: true, time_start: '11:00', time_end: '14:00', time_start2: '', time_end2: '' }
 const input = (overrides: Partial<UpsertServiceFormatRequest> = {}): UpsertServiceFormatRequest => ({
   shop_id: 'shop-1',
-  service_format_id: 'sf-1',
-  create: true,
-  name: '平日ランチ',
-  service_format: 'delivery',
-  weekdays: [1, 2, 3],
-  time_start: '11:00',
-  time_end: '14:00',
-  menu_list_ids: ['list-1'],
-  order_deadline: { kind: 'days_before', days_before: 1, time: '15:00' },
+  service_format_id: 'delivery',
+  is_accepting: true,
+  hours: Array(7).fill(day),
+  order_deadline: { days_before: 1, time: 53100000 },
+  menu_list_id: 'list-1',
   ...overrides,
 })
 
@@ -28,33 +25,10 @@ const seedMenuList = async (partnerId: string, menuListId: string): Promise<void
   await getFirestore().doc(`partners/${partnerId}/menu_lists/${menuListId}`).set(menuList.toFirestore())
 }
 
-/**
- * 業態と、そのうちのメニューリストを使う開催前のイベント。
- * 検査に使う項目だけを書く（読み取り時は AppSchema の既定値で補われる）
- */
-const seedUnfinishedEvent = async (menuListId: string): Promise<void> => {
-  const startMillis = Date.now() + 2 * 24 * 60 * 60 * 1000
-  await getFirestore()
-    .doc('communities/c1/events/event-1')
-    .set({
-      community_id: 'c1',
-      community_name: 'コミュニティ',
-      community_account: 'community',
-      partner_id: PARTNER,
-      shop_id: 'shop-1',
-      service_format_id: 'sf-1',
-      menu_list_id: menuListId,
-      event_start_datetime: Timestamp.fromMillis(startMillis),
-      event_end_datetime: Timestamp.fromMillis(startMillis + 60 * 60 * 1000),
-      event_status: { value: 'accepting_order', shop_comment: '' },
-      is_deleted: false,
-    })
-}
-
 const formatsOf = async () => await new Partner(PARTNER).getServiceFormats('shop-1')
 
-// 重複・所属・使用中イベントの検査を、実際の Firestore transaction で確かめる（#2563）
-describe.skipIf(process.env.FIRESTORE_EMULATOR_HOST == null)('業態の保存・削除（エミュレータ）', () => {
+// 種類ごとの上書き・メニューリストの所属の検査を、実際の Firestore transaction で確かめる（#2563）
+describe.skipIf(process.env.FIRESTORE_EMULATOR_HOST == null)('業態の保存（エミュレータ）', () => {
   const projectId = 'demo-service-format-operations'
   let app: ReturnType<typeof initializeApp>
   beforeAll(() => {
@@ -65,7 +39,6 @@ describe.skipIf(process.env.FIRESTORE_EMULATOR_HOST == null)('業態の保存・
   })
   beforeEach(async () => {
     await getFirestore().recursiveDelete(getFirestore().collection('partners'))
-    await getFirestore().recursiveDelete(getFirestore().collection('communities'))
     const shop = new PartnerShop(PARTNER, 'shop-1', {
       shop_name: '店',
       shop_description: '説明',
@@ -91,95 +64,65 @@ describe.skipIf(process.env.FIRESTORE_EMULATOR_HOST == null)('業態の保存・
       upsertServiceFormatHandler({ auth, data: { ...input(), delivery_provider: 'shop' } }),
     ).rejects.toMatchObject({ code: 'invalid-argument' })
     await expect(
-      upsertServiceFormatHandler({
-        auth,
-        data: input({ service_format: 'takeout' }),
-      }),
-    ).rejects.toMatchObject({ code: 'invalid-argument' })
+      upsertServiceFormatHandler({ auth, data: input({ service_format_id: 'eatin' }) }),
+    ).rejects.toMatchObject({ code: 'invalid-argument', message: 'service-format-invalid-content' })
+    await expect(
+      upsertServiceFormatHandler({ auth, data: input({ hours: Array(7).fill({ ...day, is_open: false }) }) }),
+    ).rejects.toMatchObject({ code: 'invalid-argument', message: 'service-format-invalid-content' })
     expect(await formatsOf()).toHaveLength(0)
   })
 
-  it('保存でき、デリバリーには配達主体が付く。複数のメニューリストを持てる', async () => {
-    await upsertServiceFormatHandler({ auth, data: input({ menu_list_ids: ['list-1', 'list-2'] }) })
-    const [format] = await formatsOf()
-    expect(format?.menu_list_ids).toEqual(['list-1', 'list-2'])
-    expect(format?.delivery_provider).toBe('shop')
-  })
-
-  it('同じ種別で時間帯が重なれば保存できず、端が接するだけなら保存できる', async () => {
+  it('ドキュメント ID は種類で、種類ごとに 1 つ。保存し直すと上書きし、作成日時は引き継ぐ', async () => {
     await upsertServiceFormatHandler({ auth, data: input() })
-    await expect(
-      upsertServiceFormatHandler({
-        auth,
-        data: input({ service_format_id: 'sf-2', weekdays: [3], time_start: '13:00', time_end: '15:00' }),
-      }),
-    ).rejects.toMatchObject({ code: 'failed-precondition', message: 'service-format-overlapping' })
+    const [created] = await formatsOf()
+    expect(created?.id).toBe('delivery')
+    // 配達距離の指定が無ければ既定値
+    expect(created?.range_min_orders).toHaveLength(3)
     await upsertServiceFormatHandler({
       auth,
-      data: input({ service_format_id: 'sf-3', weekdays: [3], time_start: '14:00', time_end: '17:00' }),
+      data: input({ menu_list_id: 'list-2', range_min_orders: [{ range: 3, min_orders: 5 }] }),
     })
+    const formats = await formatsOf()
+    expect(formats).toHaveLength(1)
+    expect(formats[0]?.menu_list_id).toBe('list-2')
+    expect(formats[0]?.range_min_orders).toEqual([{ range: 3, min_orders: 5 }])
+    expect(formats[0]?.created_at).toBe(created?.created_at)
+  })
+
+  it('受け付けない業態はメニューリストが無くても保存できる', async () => {
+    await upsertServiceFormatHandler({
+      auth,
+      data: input({ service_format_id: 'takeout', is_accepting: false, menu_list_id: undefined }),
+    })
+    const [format] = await formatsOf()
+    expect(format?.id).toBe('takeout')
+    expect(format?.is_accepting).toBe(false)
+  })
+
+  it('イートインは部ごとにメニューリストを持てる', async () => {
     await upsertServiceFormatHandler({
       auth,
       data: input({
-        service_format_id: 'sf-4',
-        service_format: 'takeout',
-        order_deadline: { kind: 'minutes_before', minutes_before: 30 },
+        service_format_id: 'eatin',
+        menu_list_id: undefined,
+        hours: Array(7).fill({ ...day, time_start2: '17:00', time_end2: '22:00' }),
+        menu_list_ids_by_part: { part1: ['list-1'], part2: ['list-1', 'list-2'] },
       }),
     })
-    expect(await formatsOf()).toHaveLength(3)
+    const [format] = await formatsOf()
+    expect(format?.menu_list_ids_by_part).toEqual({ part1: ['list-1'], part2: ['list-1', 'list-2'] })
+    expect(format?.menu_list_id).toBeUndefined()
   })
 
   it('他の partner のメニューリスト・存在しない店舗は使えない', async () => {
     await seedMenuList('partner-b', 'list-b')
-    await expect(
-      upsertServiceFormatHandler({ auth, data: input({ menu_list_ids: ['list-b'] }) }),
-    ).rejects.toMatchObject({ code: 'failed-precondition', message: 'service-format-menu-list-missing' })
+    await expect(upsertServiceFormatHandler({ auth, data: input({ menu_list_id: 'list-b' }) })).rejects.toMatchObject({
+      code: 'failed-precondition',
+      message: 'service-format-menu-list-missing',
+    })
     await expect(upsertServiceFormatHandler({ auth, data: input({ shop_id: 'shop-x' }) })).rejects.toMatchObject({
       code: 'not-found',
     })
-  })
-
-  it('開催前のイベントが使っていれば、削除・種別変更・使用中リストの解除ができない', async () => {
-    await upsertServiceFormatHandler({ auth, data: input({ menu_list_ids: ['list-1', 'list-2'] }) })
-    await seedUnfinishedEvent('list-2')
-    await expect(
-      deleteServiceFormatHandler({ auth, data: { shop_id: 'shop-1', service_format_id: 'sf-1' } }),
-    ).rejects.toMatchObject({ code: 'failed-precondition', message: 'service-format-in-use' })
-    await expect(
-      upsertServiceFormatHandler({
-        auth,
-        data: input({
-          create: false,
-          service_format: 'takeout',
-          order_deadline: { kind: 'minutes_before', minutes_before: 30 },
-        }),
-      }),
-    ).rejects.toMatchObject({ code: 'failed-precondition', message: 'service-format-in-use' })
-    await expect(
-      upsertServiceFormatHandler({ auth, data: input({ create: false, menu_list_ids: ['list-1'] }) }),
-    ).rejects.toMatchObject({ code: 'failed-precondition', message: 'service-format-menu-list-in-use' })
-    // 使っていないリストは外せる
-    await upsertServiceFormatHandler({ auth, data: input({ create: false, menu_list_ids: ['list-2'] }) })
-    expect((await formatsOf())[0]?.menu_list_ids).toEqual(['list-2'])
-  })
-
-  it('変換できない不正なイベント（他店舗・同じ店舗）があっても、業態の保存・削除は止まらない', async () => {
-    await upsertServiceFormatHandler({ auth, data: input() })
-    const broken = { service_format_id: 'sf-1', event_max_people: 0 }
-    await getFirestore()
-      .doc('communities/c1/events/other-shop')
-      .set({ ...broken, partner_id: PARTNER, shop_id: 'shop-2' })
-    await getFirestore()
-      .doc('communities/c1/events/same-shop')
-      .set({ ...broken, partner_id: PARTNER, shop_id: 'shop-1' })
-    await upsertServiceFormatHandler({ auth, data: input({ create: false, name: '変更後' }) })
-    await deleteServiceFormatHandler({ auth, data: { shop_id: 'shop-1', service_format_id: 'sf-1' } })
-    expect(await formatsOf()).toHaveLength(0)
-  })
-
-  it('使っているイベントが無ければ削除できる', async () => {
-    await upsertServiceFormatHandler({ auth, data: input() })
-    await deleteServiceFormatHandler({ auth, data: { shop_id: 'shop-1', service_format_id: 'sf-1' } })
     expect(await formatsOf()).toHaveLength(0)
   })
 })

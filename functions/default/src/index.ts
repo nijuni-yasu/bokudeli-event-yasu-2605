@@ -31,7 +31,7 @@ export const {
   requestEmailLogin, confirmEmailLogin, requestEmailRegistration, confirmEmailRegistration, requestEmailChange, confirmEmailChange, updateProfileFromProviders,
   deleteUserAccount,
   addToCart, removeFromCart, confirmOrder,
-  savePartnerMenu, savePartnerOption, deletePartnerOption, deletePartnerMenu, sortPartnerMenus, upsertServiceFormat, deleteServiceFormat,
+  savePartnerMenu, savePartnerOption, deletePartnerOption, deletePartnerMenu, sortPartnerMenus, upsertServiceFormat,
   listCommunityFormsCallable, getCommunityFormCallable, createCommunityForm, updateCommunityForm, duplicateCommunityForm, archiveCommunityForm,
   getEventFormPresence, getEventFormConfigCallable, setEventFormFromCommunity, clearEventFormConfig,
   listEventFormResponses, getEventFormResponse, getOrderFormForCart, saveOrderFormAttempt,

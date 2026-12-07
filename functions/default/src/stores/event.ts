@@ -20,9 +20,6 @@ import {
   getOrdersByIds as getOrdersByIdsFromStore,
   hasOrderedOrders as hasOrderedOrdersFromStore,
 } from './memberOrder.js'
-import { createModuleLogger } from '../utils/logger.js'
-
-const logger = createModuleLogger('eventStore')
 
 class ShokujiiEventConverter implements FirestoreDataConverter<ShokujiiEvent> {
   constructor(private readonly userId?: string) {
@@ -625,39 +622,4 @@ export const addEventChangeLog = async (
     updated_at: updatedAt,
   })
   await logRef.set(log)
-}
-
-/**
- * 店舗の業態を参照している未終了イベント（#2563）。中止・削除済みと、終了時刻を過ぎたものは除く。
- * service_format_id はコミュニティの管理者が書ける値なので、partner と店舗もクエリで絞る
- * （無関係なイベントをスキーマ変換しない。PR #2579 RC-6）。複合インデックスは firestore.indexes.json。
- * 変換できない不正なイベントは業態を使えないため、読み飛ばして警告ログを残す。
- */
-export const getUnfinishedEventsUsingServiceFormat = async (
-  partnerId: string,
-  shopId: string,
-  serviceFormatId: string,
-  nowMillis: number,
-  transaction?: Transaction,
-): Promise<ShokujiiEvent[]> => {
-  const eventsQuery = getFirestore()
-    .collectionGroup('events')
-    .where('partner_id', '==', partnerId)
-    .where('shop_id', '==', shopId)
-    .where('service_format_id', '==', serviceFormatId)
-    .withConverter(new ShokujiiEventConverter())
-  const snapshot = await (transaction === undefined ? eventsQuery.get() : transaction.get(eventsQuery))
-  return snapshot.docs
-    .flatMap((doc) => {
-      try {
-        return [doc.data()]
-      } catch (err) {
-        logger.warn('業態を参照するイベントを読み込めませんでした', { path: doc.ref.path, err })
-        return []
-      }
-    })
-    .filter(
-      (event) =>
-        !event.is_deleted && event.event_status.value !== 'event_canceled' && event.event_end_datetime >= nowMillis,
-    )
 }

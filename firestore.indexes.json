@@ -1863,24 +1863,6 @@
           "order": "DESCENDING"
         }
       ]
-    },
-    {
-      "collectionGroup": "events",
-      "queryScope": "COLLECTION_GROUP",
-      "fields": [
-        {
-          "fieldPath": "partner_id",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "shop_id",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "service_format_id",
-          "order": "ASCENDING"
-        }
-      ]
     }
   ],
   "fieldOverrides": [

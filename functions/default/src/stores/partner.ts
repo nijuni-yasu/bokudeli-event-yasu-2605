@@ -9,7 +9,11 @@ import { PartnerMenu } from '@shokujii/common/schemas/PartnerMenu.js'
 import { PartnerOption } from '@shokujii/common/schemas/PartnerOption.js'
 import { PartnerShop } from '@shokujii/common/schemas/PartnerShop.js'
 import { PartnerMenuList } from '@shokujii/common/schemas/PartnerMenuList.js'
-import { PartnerServiceFormat } from '@shokujii/common/schemas/PartnerServiceFormat.js'
+import {
+  PartnerServiceFormat,
+  ServiceFormatTypeSchema,
+  type ServiceFormatType,
+} from '@shokujii/common/schemas/PartnerServiceFormat.js'
 import { Event } from '@shokujii/common/schemas/Event.js'
 import { createModuleLogger } from '../utils/logger.js'
 
@@ -62,7 +66,8 @@ class PartnerServiceFormatConverter implements FirestoreDataConverter<PartnerSer
   fromFirestore(snapshot: QueryDocumentSnapshot): PartnerServiceFormat {
     const shopRef = snapshot.ref.parent.parent!
     const partnerId = shopRef.parent.parent!.id
-    return new PartnerServiceFormat(partnerId, shopRef.id, snapshot.id, snapshot.data())
+    // ドキュメント ID は種類（delivery / takeout / eatin）
+    return new PartnerServiceFormat(partnerId, shopRef.id, ServiceFormatTypeSchema.parse(snapshot.id), snapshot.data())
   }
 }
 
@@ -186,7 +191,7 @@ export class Partner {
 
   async getServiceFormat(
     shopId: string,
-    serviceFormatId: string,
+    serviceFormatId: ServiceFormatType,
     transaction?: Transaction,
   ): Promise<PartnerServiceFormat | undefined> {
     const formatRef = this.serviceFormatsRef(shopId).doc(serviceFormatId)
@@ -196,10 +201,6 @@ export class Partner {
 
   saveServiceFormat(format: PartnerServiceFormat, transaction: Transaction): void {
     transaction.set(this.serviceFormatsRef(format.shop_id).doc(format.id), format)
-  }
-
-  deleteServiceFormat(shopId: string, serviceFormatId: string, transaction: Transaction): void {
-    transaction.delete(this.serviceFormatsRef(shopId).doc(serviceFormatId))
   }
 
   async getShops(transaction?: Transaction): Promise<PartnerShop[]> {
