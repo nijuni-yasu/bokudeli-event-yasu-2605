@@ -286,6 +286,11 @@ service cloud.firestore {
                 allow create, update, delete: if request.auth != null && request.auth.uid == partner_id
                 // サポートアカウントであれば、運営マネージャーから店舗の開店設定と承認設定を変更できる
                 allow create, update, delete: if isSupport()
+                // 業態（#2563）。時間帯の重なり・メニューリストの所属・使用中イベントの検査は Callable で保証する
+                match /service_formats/{serviceFormat} {
+                    allow read: if true
+                    allow write: if false
+                }
             }
             // オプションの参照整合性・項目検証・原子的な削除は Callable で保証する。
             // 店舗本人も直書きでは保存・削除できない。

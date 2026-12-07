@@ -623,3 +623,32 @@ export const addEventChangeLog = async (
   })
   await logRef.set(log)
 }
+
+/**
+ * 店舗の業態を参照している未終了イベント（#2563）。中止・削除済みと、終了時刻を過ぎたものは除く。
+ * service_format_id はコミュニティの管理者が書ける値なので、partner と店舗が一致するものだけを返す。
+ * collectionGroup の単一フィールドインデックス（firestore.indexes.json の fieldOverrides）を使う。
+ */
+export const getUnfinishedEventsUsingServiceFormat = async (
+  partnerId: string,
+  shopId: string,
+  serviceFormatId: string,
+  nowMillis: number,
+  transaction?: Transaction,
+): Promise<ShokujiiEvent[]> => {
+  const eventsQuery = getFirestore()
+    .collectionGroup('events')
+    .where('service_format_id', '==', serviceFormatId)
+    .withConverter(new ShokujiiEventConverter())
+  const snapshot = await (transaction === undefined ? eventsQuery.get() : transaction.get(eventsQuery))
+  return snapshot.docs
+    .map((doc) => doc.data())
+    .filter(
+      (event) =>
+        event.partner_id === partnerId &&
+        event.shop_id === shopId &&
+        !event.is_deleted &&
+        event.event_status.value !== 'event_canceled' &&
+        event.event_end_datetime >= nowMillis,
+    )
+}

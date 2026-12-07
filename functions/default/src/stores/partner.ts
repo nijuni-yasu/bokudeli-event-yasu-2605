@@ -8,6 +8,8 @@ import {
 import { PartnerMenu } from '@shokujii/common/schemas/PartnerMenu.js'
 import { PartnerOption } from '@shokujii/common/schemas/PartnerOption.js'
 import { PartnerShop } from '@shokujii/common/schemas/PartnerShop.js'
+import { PartnerMenuList } from '@shokujii/common/schemas/PartnerMenuList.js'
+import { PartnerServiceFormat } from '@shokujii/common/schemas/PartnerServiceFormat.js'
 import { Event } from '@shokujii/common/schemas/Event.js'
 import { createModuleLogger } from '../utils/logger.js'
 
@@ -40,6 +42,27 @@ class PartnerShopConverter implements FirestoreDataConverter<PartnerShop> {
   fromFirestore(snapshot: QueryDocumentSnapshot): PartnerShop {
     const partnerId = snapshot.ref.parent.parent!.id
     return new PartnerShop(partnerId, snapshot.id, snapshot.data())
+  }
+}
+
+class PartnerMenuListConverter implements FirestoreDataConverter<PartnerMenuList> {
+  toFirestore(menuList: PartnerMenuList): DocumentData {
+    return menuList.toFirestore()
+  }
+  fromFirestore(snapshot: QueryDocumentSnapshot): PartnerMenuList {
+    const partnerId = snapshot.ref.parent.parent!.id
+    return new PartnerMenuList(partnerId, snapshot.id, snapshot.data())
+  }
+}
+
+class PartnerServiceFormatConverter implements FirestoreDataConverter<PartnerServiceFormat> {
+  toFirestore(format: PartnerServiceFormat): DocumentData {
+    return format.toFirestore()
+  }
+  fromFirestore(snapshot: QueryDocumentSnapshot): PartnerServiceFormat {
+    const shopRef = snapshot.ref.parent.parent!
+    const partnerId = shopRef.parent.parent!.id
+    return new PartnerServiceFormat(partnerId, shopRef.id, snapshot.id, snapshot.data())
   }
 }
 
@@ -132,6 +155,51 @@ export class Partner {
       .doc(optionId)
       .withConverter(new PartnerOptionConverter())
     transaction.delete(optionRef)
+  }
+
+  async getMenuList(menuListId: string, transaction?: Transaction): Promise<PartnerMenuList | undefined> {
+    const menuListRef = getFirestore()
+      .collection('partners')
+      .doc(this.id)
+      .collection('menu_lists')
+      .doc(menuListId)
+      .withConverter(new PartnerMenuListConverter())
+    const snapshot = await (transaction === undefined ? menuListRef.get() : transaction.get(menuListRef))
+    return snapshot.data()
+  }
+
+  private serviceFormatsRef(shopId: string) {
+    return getFirestore()
+      .collection('partners')
+      .doc(this.id)
+      .collection('shops')
+      .doc(shopId)
+      .collection('service_formats')
+      .withConverter(new PartnerServiceFormatConverter())
+  }
+
+  async getServiceFormats(shopId: string, transaction?: Transaction): Promise<PartnerServiceFormat[]> {
+    const formatsRef = this.serviceFormatsRef(shopId)
+    const snapshot = await (transaction === undefined ? formatsRef.get() : transaction.get(formatsRef))
+    return snapshot.docs.map((doc) => doc.data())
+  }
+
+  async getServiceFormat(
+    shopId: string,
+    serviceFormatId: string,
+    transaction?: Transaction,
+  ): Promise<PartnerServiceFormat | undefined> {
+    const formatRef = this.serviceFormatsRef(shopId).doc(serviceFormatId)
+    const snapshot = await (transaction === undefined ? formatRef.get() : transaction.get(formatRef))
+    return snapshot.data()
+  }
+
+  saveServiceFormat(format: PartnerServiceFormat, transaction: Transaction): void {
+    transaction.set(this.serviceFormatsRef(format.shop_id).doc(format.id), format)
+  }
+
+  deleteServiceFormat(shopId: string, serviceFormatId: string, transaction: Transaction): void {
+    transaction.delete(this.serviceFormatsRef(shopId).doc(serviceFormatId))
   }
 
   async getShops(transaction?: Transaction): Promise<PartnerShop[]> {

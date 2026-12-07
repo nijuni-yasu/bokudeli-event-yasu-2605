@@ -18,6 +18,7 @@ import ImageInput from '@shokujii/base/components/ImageInput.vue'
 import { fetchLocationByPostalcode } from '@shokujii/base/utils/fetchLocation.js'
 import { useNotification } from '@shokujii/base/composable/notification.js'
 import ConfirmDialog from '@shokujii/base/components/ConfirmDialog.vue'
+import ServiceFormatSection from '@/components/ServiceFormatSection.vue'
 import { convertToTimeString, timeOfDayToMillis } from '@shokujii/common/utils/datetime.js'
 
 const notification = useNotification()
@@ -150,6 +151,11 @@ const shop = ref(
   }),
 )
 ensureRangeMinOrdersLength(shop.value)
+
+/** 業態は保存済みの店舗にだけ設定できる（店舗ドキュメントの下に置くため） */
+const savedShopId = computed<string | null>(
+  () => partnerStore.shops?.find((saved) => saved.shop_id === shop.value.shop_id)?.shop_id ?? null,
+)
 
 const isSaving = ref(false)
 const imageFile = ref<File | null>(null)
@@ -759,6 +765,13 @@ const minOrdersPairValidator = (range: number | null, min_orders: number | null)
       </v-col>
     </v-row>
   </v-form>
+
+  <v-row class="justify-center">
+    <v-col cols="12" sm="12" md="9" class="px-0">
+      <ServiceFormatSection v-if="savedShopId != null" :shop-id="savedShopId" />
+      <p v-else class="hint-text my-10">{{ $t('service_formats.save_shop_first') }}</p>
+    </v-col>
+  </v-row>
 
   <!-- エラーダイアログ -->
   <ConfirmDialog

@@ -97,6 +97,10 @@ export const EventDbSchema = z.object({
   event_deadline_datetime: TimestampSchema,
   partner_id: z.string().nonempty(),
   shop_id: z.string().nonempty(),
+  /** 店舗の業態（#2563 / #2564）。業態のある店舗のイベントで使う。業態のない店舗のイベントには無い */
+  service_format_id: NonEmptyStringSchema.optional(),
+  /** 業態の menu_list_ids から選んだメニューリスト */
+  menu_list_id: NonEmptyStringSchema.optional(),
   shop_name: z.string().nonempty(),
   event_name: z.string().nonempty(),
   event_payment: z.enum(EVENT_PAYMENT_VALUES),
@@ -197,6 +201,8 @@ const EventAppSchema = z.object({
   event_address_detail: z.string().default(''),
   partner_id: z.string().default(''),
   shop_id: z.string().default(''),
+  service_format_id: z.string().optional(),
+  menu_list_id: z.string().optional(),
   shop_name: z.string().default(''),
   event_name: z.string().default(''),
   subdomain_tags: z.array(z.string()).default([]),
@@ -263,6 +269,8 @@ export class Event {
   event_address_detail!: string
   partner_id!: string
   shop_id!: string
+  service_format_id?: string
+  menu_list_id?: string
   shop_name!: string
   event_name!: string
   event_desc!: string

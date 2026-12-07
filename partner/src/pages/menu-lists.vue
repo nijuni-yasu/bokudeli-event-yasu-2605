@@ -23,6 +23,24 @@ const menuLists = computed<BokudeliPartnerMenuList[] | null>(() =>
 
 const menuById = computed(() => new Map(menus.value.map((menu) => [menu.menu_id, menu])))
 
+/**
+ * リスト ID → そのリストを使っている業態の名前。null = 業態の読み込み中。
+ * 画面で使用中の表示に使い、購読も画面を開いた時点で始める
+ */
+const formatNamesByMenuList = computed<Map<string, string[]> | null>(() => {
+  const formatsByShop = partnerStore.serviceFormatsByShop
+  if (formatsByShop == null) {
+    return null
+  }
+  const result = new Map<string, string[]>()
+  for (const format of [...formatsByShop.values()].flat()) {
+    for (const menuListId of format.menu_list_ids) {
+      result.set(menuListId, [...(result.get(menuListId) ?? []), format.name])
+    }
+  }
+  return result
+})
+
 /** リスト内のメニューのうち、今もあるもの（削除されたメニューは表示しない） */
 const activeMenusOf = (menuList: BokudeliPartnerMenuList): BokudeliPartnerMenu[] =>
   menuList.menu_ids.flatMap((menuId) => {
@@ -88,7 +106,17 @@ const saveMenuList = async (menuList: BokudeliPartnerMenuList): Promise<void> =>
   }
 }
 
+/** 業態で使っているリストは削除できない（業態がリストを失わないように。03 §5.6） */
 const onDeleteMenuList = async (menuList: BokudeliPartnerMenuList): Promise<void> => {
+  if (formatNamesByMenuList.value == null) {
+    notification.show($t('menu_lists.delete_error_loading'), 'error')
+    return
+  }
+  const usingFormatNames = formatNamesByMenuList.value.get(menuList.menu_list_id) ?? []
+  if (usingFormatNames.length > 0) {
+    notification.show($t('menu_lists.delete_error_in_use', [usingFormatNames.join('」「')]), 'error')
+    return
+  }
   if (!window.confirm($t('menu_lists.delete_confirm', [menuList.menu_list_name]))) {
     return
   }
@@ -144,6 +172,12 @@ const onDeleteMenuList = async (menuList: BokudeliPartnerMenuList): Promise<void
                 </div>
                 <div v-if="hasMissingMenus(menuList)" class="text-body-2 text-warning mt-2">
                   {{ $t('menu_lists.missing_menus') }}
+                </div>
+                <div
+                  v-if="(formatNamesByMenuList?.get(menuList.menu_list_id) ?? []).length > 0"
+                  class="text-body-2 text-medium-emphasis mt-2"
+                >
+                  {{ $t('menu_lists.used_by', [formatNamesByMenuList?.get(menuList.menu_list_id)?.join('、')]) }}
                 </div>
               </div>
               <v-btn
