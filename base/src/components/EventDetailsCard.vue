@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEventShopLabel } from '@shokujii/base/composable/useEventShopLabel.js'
 import { ref, computed, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { getCommunityPath, getLogin } from '@/router/utils'
@@ -51,6 +52,7 @@ import {
   shouldShowParticipantTagsButton,
 } from '@shokujii/base/utils/participantTagsButton.js'
 
+const eventShopLabel = useEventShopLabel()
 const router = useRouter()
 const display = useDisplay()
 
@@ -319,7 +321,7 @@ const shareButtonElevation = computed(() => (display.xs.value ? 0 : 2))
             </tr>
             <tr>
               <td>{{ $t('event_details.shop') }}</td>
-              <td>{{ event.shop_name }}</td>
+              <td>{{ eventShopLabel(event) }}</td>
             </tr>
             <tr>
               <td>{{ $t('event_details.payment') }}</td>

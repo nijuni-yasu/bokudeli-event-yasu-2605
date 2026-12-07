@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEventShopLabel } from '@shokujii/base/composable/useEventShopLabel.js'
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
@@ -76,6 +77,7 @@ import {
   type CartOrderBlockReason,
 } from '@shokujii/base/composable/cartOrderGate.js'
 
+const eventShopLabel = useEventShopLabel()
 const props = withDefaults(
   defineProps<{
     /** 福利厚生: 開催月別確定 usage（enterprise 注入） */
@@ -887,7 +889,7 @@ const openMinimumParticipantsDialog = (minimumParticipants: MinimumParticipantsT
             </tr>
             <tr>
               <td>{{ $t('event_details.shop') }}</td>
-              <td>{{ cartItem.event.shop_name }}</td>
+              <td>{{ eventShopLabel(cartItem.event) }}</td>
             </tr>
             <tr>
               <td>{{ $t('event_details.payment') }}</td>

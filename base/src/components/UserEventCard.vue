@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEventShopLabel } from '@shokujii/base/composable/useEventShopLabel.js'
 import type { RouteLocationRaw } from 'vue-router'
 import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -21,6 +22,7 @@ import { convertStoragePathToURL } from '../utils/storage'
 import { getEventCoverStoragePath } from '@shokujii/common/utils/storagePaths.js'
 import { getUserOrderHistoryEventKey } from '@shokujii/base/stores/userOrderHistoryList.js'
 
+const eventShopLabel = useEventShopLabel()
 const props = defineProps<{
   event: BokudeliEvent
   orders: EventMemberOrder[]
@@ -350,7 +352,9 @@ const submitCancel = () => {
     <v-card-text class="py-1 px-2 event-card">{{
       $t('user_event_card.event_address', [event.fullAddress])
     }}</v-card-text>
-    <v-card-text class="py-1 px-2 event-card">{{ $t('user_event_card.shop_name', [event.shop_name]) }}</v-card-text>
+    <v-card-text class="py-1 px-2 event-card">{{
+      $t('user_event_card.shop_name', [eventShopLabel(event)])
+    }}</v-card-text>
     <v-card-text class="py-1 px-2 event-card">{{
       $t('user_event_card.event_payment', [$t(eventPaymentLabelKey)])
     }}</v-card-text>

@@ -1,6 +1,7 @@
 import { DEFAULT_FROM, SUPPORT_MAIL, getCommunityEmailsForEvent, getOrganizerReplyTo } from './utils/mail.js'
 import { createModuleLogger } from './utils/logger.js'
-import { formatPickupDeliveryDateForMail } from './utils/pickupMail.js'
+import { getServiceFormatMailFields } from './utils/eventServiceFormat.js'
+import type { ServiceFormatMailFields } from './utils/pickupMail.js'
 import { formatEventDeadlineForShopMail } from './utils/deadlineMail.js'
 import * as sgMail from './utils/sendgrid.js'
 import { getEventUrl, getPartnerOrderUrl, getManageEventMemberUrl } from './utils/urls.js'
@@ -25,14 +26,13 @@ const APPLYING_ORDER_TEMPLATE_ID = 'd-6e4b246cc4ef418993a1304b45b48d7b'
 const ORDER_REMIND_FOR_ORGANIZER_TEMPLATE_ID = 'd-89612eeb2f1f42a98c92b543b870616c'
 
 // 型定義
-interface TemplateDataForApplyingOrder {
+interface TemplateDataForApplyingOrder extends ServiceFormatMailFields {
   event_name: string
   event_address: string
   event_place: string
   community_name: string
   shop_name: string
   date: string
-  delivery_date: string
   event_deadline_datetime: string
   order_count: number
   order_total_price: number
@@ -78,7 +78,7 @@ async function createTemplateDataForApplyingOrder(
   const [order_count, order_total_price, orders] = await createOrdersForOrderDeadline(event)
   const event_start_datetime = event.event_start_datetime
   const date = convertToDateWeekdayShort(event_start_datetime)
-  const delivery_date = formatPickupDeliveryDateForMail(event)
+  const serviceFormatMailFields = await getServiceFormatMailFields(event)
   const event_deadline_datetime = formatEventDeadlineForShopMail(event)
 
   return {
@@ -88,7 +88,7 @@ async function createTemplateDataForApplyingOrder(
     community_name: event.community_name,
     shop_name: event.shop_name,
     date,
-    delivery_date,
+    ...serviceFormatMailFields,
     event_deadline_datetime,
     order_count,
     order_total_price,

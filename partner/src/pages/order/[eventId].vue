@@ -34,6 +34,7 @@ import {
   isEventPickupEndSpecified,
 } from '@shokujii/common/utils/eventPickup.js'
 import { isOrganizerDeadlineApplied } from '@shokujii/common/utils/eventShopDeadline.js'
+import { resolveEventServiceFormatType } from '@shokujii/base/utils/serviceFormatLabels.js'
 
 const router = useRouter()
 const { t: $t } = useI18n()
@@ -55,6 +56,51 @@ if (!isAuthorized) {
   window.alert($t('alert.invalid_account'))
   void router.replace(getOrderPath())
 }
+
+/**
+ * イベントの業態（#2565）。業態のない既存イベントはデリバリー。null = 業態の読み込み中。
+ * 開催後のイベントの業態は削除できるため、読み込み後に見つからなければメールと同じくデリバリーの文言にする
+ */
+const serviceFormatType = computed(() => {
+  const formatsByShop = partnerStore.serviceFormatsByShop
+  if (eventStore.event == null) {
+    return null
+  }
+  return resolveEventServiceFormatType(eventStore.event, formatsByShop) ?? (formatsByShop == null ? null : 'delivery')
+})
+
+/** 日時の表示（15 §5.2）。デリバリーは受取枠、テイクアウトは受取時刻、イートインは来店（開始〜終了） */
+const eventDateText = computed<string | null>(() => {
+  const e = eventStore.event
+  const type = serviceFormatType.value
+  if (e == null || type == null) {
+    return null
+  }
+  const texts = {
+    delivery: () =>
+      $t(isEventPickupEndSpecified(e) ? 'order_detail.event_date_specified' : 'order_detail.event_date', [
+        convertToDatetimeWeekdayShort(getEventPickupStartDatetime(e)),
+        convertToTimeString(getEventPickupEndDatetime(e)),
+      ]),
+    takeout: () => $t('order_detail.event_date_takeout', [convertToDatetimeWeekdayShort(getEventPickupEndDatetime(e))]),
+    eatin: () =>
+      $t('order_detail.event_date_eatin', [
+        convertToDatetimeWeekdayShort(e.event_start_datetime),
+        convertToTimeString(e.event_end_datetime),
+      ]),
+  } as const satisfies Record<NonNullable<typeof type>, () => string>
+  return texts[type]()
+})
+
+/** 主催者メモの見出し（15 §5.2）。読み込み中はデリバリーの見出し */
+const organizerMemoKey = computed(() => {
+  const keys = {
+    delivery: 'order_detail.organizer_memo',
+    takeout: 'order_detail.organizer_memo_takeout',
+    eatin: 'order_detail.organizer_memo_eatin',
+  } as const
+  return keys[serviceFormatType.value ?? 'delivery']
+})
 
 const { requiredValidator } = useValidators()
 
@@ -191,21 +237,8 @@ const downloadNamesPrint = async () => {
                 <v-icon :icon="mdiMapMarkerRadius" />
               </a>
             </p>
-            <p>
-              {{
-                $t(
-                  isEventPickupEndSpecified(eventStore.event)
-                    ? 'order_detail.event_date_specified'
-                    : 'order_detail.event_date',
-                  eventStore.event.event_start_datetime != null
-                    ? [
-                        convertToDatetimeWeekdayShort(getEventPickupStartDatetime(eventStore.event)),
-                        convertToTimeString(getEventPickupEndDatetime(eventStore.event)),
-                      ]
-                    : [],
-                )
-              }}
-            </p>
+            <p v-if="eventDateText != null">{{ eventDateText }}</p>
+            <v-progress-circular v-else indeterminate color="primary" size="24" />
             <p>
               {{
                 isOrganizerDeadlineApplied(eventStore.event) && eventStore.event.event_shop_deadline_datetime != null
@@ -246,7 +279,7 @@ const downloadNamesPrint = async () => {
               <p>{{ $t('order_detail.organizer_phone_personal', [eventStore.event.organizer_phone_personal]) }}</p>
               <p>{{ $t('order_detail.organizer_phone_company', [eventStore.event.organizer_phone_company]) }}</p>
               <p>{{ $t('order_detail.organizer_email', [eventStore.event.organizer_email]) }}</p>
-              <p>{{ $t('order_detail.organizer_memo', [eventStore.event.organizer_memo]) }}</p>
+              <p>{{ $t(organizerMemoKey, [eventStore.event.organizer_memo]) }}</p>
             </template>
             <v-alert
               v-if="

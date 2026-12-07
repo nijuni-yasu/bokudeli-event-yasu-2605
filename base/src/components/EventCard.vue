@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEventShopLabel } from '@shokujii/base/composable/useEventShopLabel.js'
 import { computed } from 'vue'
 import { type BokudeliEvent, type BokudeliEventMember } from '@shokujii/base/stores/event.js'
 import { useAppEventStore } from '@shokujii/base/composable/useAppEventStore.js'
@@ -7,6 +8,7 @@ import { useDisplay } from 'vuetify'
 import EventStatusChip from '@shokujii/base/components/EventStatusChip.vue'
 import { convertToDatetimeWeekdayShort, convertToTimeString } from '@shokujii/common/utils/datetime.js'
 
+const eventShopLabel = useEventShopLabel()
 const props = withDefaults(
   defineProps<{
     event: BokudeliEvent
@@ -68,7 +70,7 @@ const avatarSize = computed(() => {
       {{ $t('event_card.place', [event.fullAddress]) }}
     </v-card-title>
     <v-card-title class="text-left px-3 pt-0 pb-2 text-subtitle-2" style="line-height: 1.75rem">
-      {{ $t('event_card.shop', [event.shop_name]) }}
+      {{ $t('event_card.shop', [eventShopLabel(event)]) }}
     </v-card-title>
     <!--
       実験的に非表示: event_card.participants の人数表示。

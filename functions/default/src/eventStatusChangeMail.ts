@@ -17,7 +17,7 @@ import { getPartner } from './stores/partner.js'
 import { getUser } from './stores/user.js'
 import { convertReferenceToEvent, ShokujiiEvent } from './stores/event.js'
 import { createModuleLogger } from './utils/logger.js'
-import { formatPickupDeliveryDateForMail } from './utils/pickupMail.js'
+import { getServiceFormatMailFields } from './utils/eventServiceFormat.js'
 import { formatEventDeadlineForShopMail } from './utils/deadlineMail.js'
 import { filterPartnerSuppliedOrders } from '@shokujii/common/utils/eventItemType.js'
 import { formatOrderMenuDisplayName } from '@shokujii/common/utils/menuOption.js'
@@ -63,7 +63,7 @@ export async function createTemplateDataForOrderDeadline(event: ShokujiiEvent) {
 
   const eventStartDateTime = event.event_start_datetime
   const date = convertToDateWeekdayShort(eventStartDateTime)
-  const deliveryDate = formatPickupDeliveryDateForMail(event)
+  const serviceFormatMailFields = await getServiceFormatMailFields(event)
   const eventDeadlineDateTime = formatEventDeadlineForShopMail(event)
   const event_url = await getEventUrlForEvent(event)
   if (event_url == null && isEnterpriseEvent(event)) {
@@ -78,7 +78,7 @@ export async function createTemplateDataForOrderDeadline(event: ShokujiiEvent) {
     // getter fullAddress はスプレッドされない。テンプレの event_address 用に結合住所を渡す
     event_address: event.fullAddress,
     date,
-    delivery_date: deliveryDate,
+    ...serviceFormatMailFields,
     event_deadline_datetime: eventDeadlineDateTime,
     order_count: orderCount,
     order_total_price: orderTotalPrice,

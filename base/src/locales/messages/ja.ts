@@ -489,6 +489,12 @@ export default {
       takeout: 'テイクアウト',
       eatin: 'イートイン',
     },
+    /** 参加者向けの「食事の提供」（15 §5.1）。{0} は店舗名 */
+    provision: {
+      delivery: 'デリバリー（{0}）',
+      takeout: 'テイクアウト（{0}）',
+      eatin: '店内で食事（{0}）',
+    },
     filter_label: '提供のしかた',
     time_range: '{0}〜{1}',
     deadline_same_day: '当日 {0} 締切',
