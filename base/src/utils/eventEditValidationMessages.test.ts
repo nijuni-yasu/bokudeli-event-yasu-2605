@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   collectEventBasicInfoValidationMessages,
   collectEventDetailValidationMessages,
+  collectEventVenueValidationMessages,
 } from './eventEditValidationMessages.js'
 
 const alwaysValid = () => true
@@ -192,5 +193,39 @@ describe('collectEventDetailValidationMessages', () => {
     })
 
     expect(messages).toEqual(['event_edit.step4_validation.members_visible_threshold_exceeds_max_people'])
+  })
+})
+
+describe('住所 2・会場 URL をステップ 4 で見る（#2564）', () => {
+  const event = {
+    event_postalcode: '1000001',
+    event_address_base: '東京都千代田区',
+    event_address_detail: '',
+    event_place_url: 'not-a-url',
+  }
+
+  it('skipVenueFields ならステップ 1 では住所 2・会場 URL を見ない', () => {
+    const messages = collectEventBasicInfoValidationMessages({
+      event,
+      requiredValidator: (v) => (v === '' ? 'required' : true),
+      postalCodeValidator: alwaysValid,
+      urlValidator: () => 'invalid',
+      t,
+      skipVenueFields: true,
+    })
+    expect(messages).toEqual([])
+  })
+
+  it('collectEventVenueValidationMessages で住所 2 の未入力と会場 URL の不正を返す', () => {
+    const messages = collectEventVenueValidationMessages({
+      event,
+      requiredValidator: (v) => (v === '' ? 'required' : true),
+      urlValidator: () => 'invalid',
+      t,
+    })
+    expect(messages).toEqual([
+      'event_edit.step1_validation.address_detail_missing',
+      'event_edit.step1_validation.place_url_invalid',
+    ])
   })
 })

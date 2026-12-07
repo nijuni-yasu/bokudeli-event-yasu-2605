@@ -3,12 +3,17 @@ import { onCall, HttpsError } from 'firebase-functions/https'
 import type { EventCopyRequest, EventCopyResponse } from '@shokujii/common/apis/eventCopy.js'
 import type { PartnerShop } from '@shokujii/common/schemas/PartnerShop.js'
 import { formatCopyEventDateSuffix, isInShopTime } from '@shokujii/common/utils/datetime.js'
+import {
+  canCarryOverServiceFormat,
+  computeServiceFormatDeadlineMillis,
+  getCopiedServiceFormatEventTimes,
+} from '@shokujii/common/utils/serviceFormatEvent.js'
 import { buildMinimumParticipantsForEventCopy } from '@shokujii/common/utils/minimumParticipants.js'
 import { getEventCoverStoragePath } from '@shokujii/common/utils/storagePaths.js'
 import { getConfigGlobal } from './stores/config.js'
 import { getCommunity } from './stores/community.js'
 import { getEvent, getEventInCommunity, saveEvent, ShokujiiEvent } from './stores/event.js'
-import { getPartner } from './stores/partner.js'
+import { getPartner, type Partner } from './stores/partner.js'
 import { savePartnerMenusToEventMenus } from './eventMenusSnapshot.js'
 import { getFirestore } from 'firebase-admin/firestore'
 import { NO_ORDER_PARTICIPATION_MENU_ID } from '@shokujii/common/schemas/EventItemType.js'
@@ -48,6 +53,59 @@ const copyEventImage = async (srcEvent: ShokujiiEvent, newEventId: string) => {
   await copyStorageImageWithOriginal(bucket, srcPath, destPath)
 }
 
+type CopyServiceFormat = {
+  /** 引き継ぐ業態とメニューリスト。業態のないイベントと、引き継げないときは undefined */
+  service_format_id?: string
+  menu_list_id?: string
+  /** 引き継ぐ受取時刻（テイクアウトだけ）。引き継がないときは undefined */
+  pickup_end?: number
+  /** 業態の設定から出した注文期限。業態を引き継がないときは null */
+  deadline: number | null
+}
+
+/**
+ * コピー先の業態・メニューリスト（15 §4.9）。
+ * 業態のないイベントは現行どおり営業時間を検査し、合わなければ拒否する。
+ * 業態のあるイベントは、引き継げないとき業態とメニューリストを外してコピーする。
+ * shop_id は外せない（DB で必須）ため、店舗の選択は編集画面を開いたときに外れ、主催者が選び直す
+ */
+const resolveCopyServiceFormat = async (
+  partner: Partner,
+  srcEvent: ShokujiiEvent,
+  shop: PartnerShop,
+  startTime: number,
+): Promise<CopyServiceFormat> => {
+  const { service_format_id: serviceFormatId, menu_list_id: menuListId } = srcEvent
+  if (serviceFormatId == null) {
+    if (!isInShopTime(startTime, shop)) {
+      throw new HttpsError('invalid-argument', 'Event time is not in shop time')
+    }
+    return { deadline: null }
+  }
+  const [format, menuList] = await Promise.all([
+    partner.getServiceFormat(shop.shop_id, serviceFormatId),
+    menuListId == null ? undefined : partner.getMenuList(menuListId),
+  ])
+  const copiedTimes = getCopiedServiceFormatEventTimes(format, srcEvent, startTime)
+  if (!canCarryOverServiceFormat(format, menuListId, menuList != null, copiedTimes) || format == null) {
+    logger.info('Service format not carried over to copied event', {
+      srcEventId: srcEvent.id,
+      serviceFormatId,
+      menuListId,
+      formatExists: format != null,
+      menuListExists: menuList != null,
+      startTime,
+    })
+    return { deadline: null }
+  }
+  return {
+    service_format_id: serviceFormatId,
+    menu_list_id: menuListId,
+    pickup_end: copiedTimes.event_pickup_end_datetime,
+    deadline: computeServiceFormatDeadlineMillis(format, copiedTimes),
+  }
+}
+
 /**
  * 認証・権限チェック済みのコンテキストで 1 件イベントをコピーする。
  * eventCopy / eventCopyRepeat から利用する。
@@ -55,21 +113,21 @@ const copyEventImage = async (srcEvent: ShokujiiEvent, newEventId: string) => {
 export const copyEventCore = async (
   uid: string,
   srcEvent: ShokujiiEvent,
+  partner: Partner,
   shop: PartnerShop,
   startTime: number,
 ): Promise<{ newEventId: string }> => {
-  if (!isInShopTime(startTime, shop)) {
-    throw new HttpsError('invalid-argument', 'Event time is not in shop time')
-  }
+  const copyFormat = await resolveCopyServiceFormat(partner, srcEvent, shop, startTime)
   const now = Date.now()
   const normalizedPayment = normalizeEnterpriseEventPaymentForCopy(
     srcEvent.enterprise_id,
     srcEvent.event_payment,
     srcEvent.community_bill_settings,
   )
-  // 主催者が指定した注文期限は引き継がない（開催日時が変わるため）。お店の設定から出した期限の間隔で置く（#1797）
+  // 主催者が指定した注文期限は引き継がない（開催日時が変わるため）。
+  // 業態があれば業態の設定から出し、なければお店の設定から出した期限の間隔で置く（#1797）
   const srcShopDeadline = srcEvent.event_shop_deadline_datetime ?? srcEvent.event_deadline_datetime
-  const newDeadlineDatetime = startTime + srcShopDeadline - srcEvent.event_start_datetime
+  const newDeadlineDatetime = copyFormat.deadline ?? startTime + srcShopDeadline - srcEvent.event_start_datetime
   const newEvent = new ShokujiiEvent(null, {
     // スプレッド構文を使うとコピーすべきでないフィールドが混ざってしまうので、
     // 必要なフィールドを明示的に指定する
@@ -87,6 +145,10 @@ export const copyEventCore = async (
     partner_id: srcEvent.partner_id,
     shop_id: srcEvent.shop_id,
     shop_name: srcEvent.shop_name,
+    ...(copyFormat.service_format_id != null && copyFormat.menu_list_id != null
+      ? { service_format_id: copyFormat.service_format_id, menu_list_id: copyFormat.menu_list_id }
+      : {}),
+    ...(copyFormat.pickup_end != null ? { event_pickup_end_datetime: copyFormat.pickup_end } : {}),
     event_desc: srcEvent.event_desc,
     organizer_fullname: srcEvent.organizer_fullname,
     organizer_company: srcEvent.organizer_company,
@@ -208,7 +270,7 @@ export const eventCopy = onCall<EventCopyRequest, Promise<EventCopyResponse>>(as
     throw new HttpsError('not-found', 'Shop not found')
   }
 
-  const { newEventId } = await copyEventCore(uid, srcEvent, shop, startTime)
+  const { newEventId } = await copyEventCore(uid, srcEvent, partner, shop, startTime)
   return {
     newEventId,
   }

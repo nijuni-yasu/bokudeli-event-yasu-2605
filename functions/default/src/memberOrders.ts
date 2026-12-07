@@ -38,6 +38,7 @@ import {
 } from './stores/memberOrder.js'
 import { getEventInCommunity } from './stores/event.js'
 import { createModuleLogger } from './utils/logger.js'
+import { assertWithinMaxQuantityPerOrder, getEventMaxQuantityPerOrder } from './utils/serviceFormatOrderLimit.js'
 import { applyOrderConfirmedSideEffects } from './orderConfirmedSideEffects.js'
 import { applyAttemptToConfirmedResponse, planFormConfirmation } from './utils/formConfirm.js'
 import { parseOptionalFormSubmission } from './utils/formAccess.js'
@@ -112,6 +113,7 @@ export const addToCart = onCall<AddToCartRequest, Promise<void>>(async (request)
       menus,
       transaction,
     })
+    const maxQuantityPerOrder = await getEventMaxQuantityPerOrder(eventData, transaction)
 
     const existingMember = await getMember(community_id, event_id, uid, transaction)
 
@@ -131,6 +133,16 @@ export const addToCart = onCall<AddToCartRequest, Promise<void>>(async (request)
     }
 
     const existingCartOrders = await getOrdersInCart(community_id, event_id, uid, transaction)
+
+    // 業態の 1 注文あたりの最大個数（#2564）。カートに入っている分と今回足す分の、お店が出すメニューの合計
+    const addingPartnerCount = menus.reduce((sum, menu) => {
+      const eventMenu = eventMenus.find((em) => em.id === menu.menu_id)
+      return eventMenu != null && isPartnerSuppliedItem(eventMenu.item_type) ? sum + menu.count : sum
+    }, 0)
+    if (addingPartnerCount > 0) {
+      const inCartPartnerCount = existingCartOrders.filter((order) => isPartnerSuppliedItem(order.item_type)).length
+      assertWithinMaxQuantityPerOrder(maxQuantityPerOrder, inCartPartnerCount + addingPartnerCount)
+    }
 
     const noOrderLines = menus.filter((menu) => menu.menu_id === NO_ORDER_PARTICIPATION_MENU_ID)
     if (noOrderLines.length > 1 || noOrderLines.some((menu) => !Number.isInteger(menu.count) || menu.count !== 1)) {
@@ -394,6 +406,10 @@ export async function confirmOrderHandler(
       orders,
       transaction,
     })
+    assertWithinMaxQuantityPerOrder(
+      await getEventMaxQuantityPerOrder(eventData, transaction),
+      orders.filter((order) => isPartnerSuppliedItem(order.item_type)).length,
+    )
 
     const noOrderIdsToDelete = await findOrderedNoOrderParticipationIdsToDelete(
       community_id,

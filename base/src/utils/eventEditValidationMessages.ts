@@ -23,6 +23,8 @@ export type CollectEventBasicInfoValidationMessagesInput = {
   /** 下書きの「進む」だけ過去の開始日時を弾く。未指定なら日時は見ない */
   rejectPastStartDatetime?: boolean
   nowMillis?: number
+  /** 住所 2・会場 URL を見ない（イベント作成ではステップ 4 で見る。15 §4.1） */
+  skipVenueFields?: boolean
 }
 
 /** 予約申請の EVENT_START_PAST と同じ。開始日時が基準時刻より前なら true */
@@ -55,13 +57,28 @@ export function collectEventBasicInfoValidationMessages(input: CollectEventBasic
   if (requiredValidator(event.event_address_base) !== true) {
     messages.push(t('event_edit.step1_validation.address_base_missing'))
   }
+  if (input.skipVenueFields !== true) {
+    messages.push(...collectEventVenueValidationMessages({ event, requiredValidator, urlValidator, t }))
+  }
+
+  return messages
+}
+
+/** 住所 2・会場 URL の v-form ルールと同等のチェック（イベント作成のステップ 4） */
+export function collectEventVenueValidationMessages(input: {
+  event: Pick<EventBasicInfoValidationFields, 'event_address_detail' | 'event_place_url'>
+  requiredValidator: FieldValidator
+  urlValidator: FieldValidator
+  t: TranslateFn
+}): string[] {
+  const { event, requiredValidator, urlValidator, t } = input
+  const messages: string[] = []
   if (requiredValidator(event.event_address_detail) !== true) {
     messages.push(t('event_edit.step1_validation.address_detail_missing'))
   }
   if (urlValidator(event.event_place_url) !== true) {
     messages.push(t('event_edit.step1_validation.place_url_invalid'))
   }
-
   return messages
 }
 

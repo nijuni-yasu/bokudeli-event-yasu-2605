@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useServiceFormatListStore } from '@shokujii/base/stores/serviceFormatList.js'
+import { resolveEventServiceFormatType } from '@shokujii/base/utils/serviceFormatLabels.js'
 import { orderBy, where, type QueryConstraint } from 'firebase/firestore'
 import { useEventListStore, type EventListStore } from '@shokujii/base/stores/eventList.js'
 import type { BokudeliEvent } from '@shokujii/base/stores/event.js'
@@ -78,6 +80,14 @@ const showAcceptingFilter = computed(() => isQueryFlagActive(route.query.status,
 const showApplyingFilter = computed(() => isQueryFlagActive(route.query.status, 'applying_reservation'))
 
 const events = computed(() => eventListStore.value.eventStores?.flatMap((store) => store.event ?? []) ?? null)
+
+/** 業態のラベル（表示のみ。15 §5.4） */
+const serviceFormatListStore = useServiceFormatListStore()
+void serviceFormatListStore.load()
+const serviceFormatLabel = (event: BokudeliEvent): string => {
+  const type = resolveEventServiceFormatType(event, serviceFormatListStore.formatsByShopId)
+  return type == null ? '' : $t(`service_format.types.${type}`)
+}
 
 const filteredEvents = computed(() => {
   if (events.value == null) {
@@ -287,6 +297,7 @@ const setStatusFilter = (status: EventStatusFilter, active: boolean): void => {
               </td>
               <td>
                 <span class="line-clamp-2">{{ event.shop_name }}</span>
+                <div class="support-cell-sub">{{ serviceFormatLabel(event) }}</div>
               </td>
             </tr>
             <tr v-if="filteredEvents != null && filteredEvents.length === 0">
@@ -319,6 +330,9 @@ const setStatusFilter = (status: EventStatusFilter, active: boolean): void => {
           {{ selected.community_name }}
         </SupportDetailField>
         <SupportDetailField :label="$t('events.shop_name')">{{ selected.shop_name }}</SupportDetailField>
+        <SupportDetailField :label="$t('events.service_format')">{{
+          serviceFormatLabel(selected) || '—'
+        }}</SupportDetailField>
         <SupportDetailField :label="$t('events.schedule')">
           {{ formatScheduleRange(selected.event_start_datetime, selected.event_end_datetime) }}
         </SupportDetailField>

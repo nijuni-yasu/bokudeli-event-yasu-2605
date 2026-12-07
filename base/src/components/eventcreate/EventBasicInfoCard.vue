@@ -13,10 +13,11 @@ import {
 import { type BokudeliEvent } from '@shokujii/base/stores/event.js'
 import { fetchLocationByPostalcode } from '@shokujii/base/utils/fetchLocation'
 import DateInput from '../DateInput.vue'
+import EventVenueFields from './EventVenueFields.vue'
 import { useValidators } from '@shokujii/base/composable/validators'
 import { mdiMapMarker, mdiCalendar } from '@mdi/js'
 
-const { requiredValidator, postalCodeValidator, urlValidator } = useValidators()
+const { requiredValidator, postalCodeValidator } = useValidators()
 
 const event = defineModel<BokudeliEvent>({ required: true })
 
@@ -26,10 +27,13 @@ const props = withDefaults(
     minStartDate?: string
     /** 開始日フィールドに出すエラー。下書きの過去日時など、親が判定した文言 */
     startDateErrorMessages?: string[]
+    /** 住所 2・会場名・会場 URL を出さない（イベント作成ではステップ 4 に置く。15 §4.1） */
+    hideVenueFields?: boolean
   }>(),
   {
     minStartDate: undefined,
     startDateErrorMessages: () => [],
+    hideVenueFields: false,
   },
 )
 
@@ -173,49 +177,11 @@ const textFieldVariant = computed(() => {
             :rules="[requiredValidator]"
           />
         </v-col>
-        <v-col cols="12">
-          <v-text-field
-            v-model="event.event_address_detail"
-            :variant="textFieldVariant"
-            dense
-            :label="$t('detail_address')"
-            :placeholder="$t('detail_address_hint')"
-            :hint="$t('detail_address_hint')"
-            :rules="[requiredValidator]"
-            persistent-hint
-            :readonly="event.event_status.value !== 'in_draft'"
-          />
-        </v-col>
       </v-row>
     </v-card-text>
 
-    <v-card-text class="pt-5">
-      <v-row>
-        <v-col cols="12" sm="12" md="6">
-          <v-text-field
-            v-model="event.event_place"
-            variant="outlined"
-            dense
-            :label="$t('event_basic_info.place_name')"
-            :hint="$t('event_basic_info.place_name_hint')"
-            persistent-hint
-          />
-        </v-col>
-        <v-col cols="12" sm="12" md="6">
-          <v-text-field
-            v-model="event.event_place_url"
-            variant="outlined"
-            dense
-            :label="$t('event_basic_info.place_url')"
-            :rules="[urlValidator]"
-            :hint="$t('event_basic_info.place_url_hint')"
-            persistent-hint
-          />
-        </v-col>
-      </v-row>
-      <div class="ma-4 text-subtitle-2">
-        <span>{{ $t('event_basic_info.address_hint') }}</span>
-      </div>
+    <v-card-text v-if="!props.hideVenueFields" class="pt-5">
+      <event-venue-fields v-model="event" />
     </v-card-text>
 
     <v-card-title class="pt-10 px-5">

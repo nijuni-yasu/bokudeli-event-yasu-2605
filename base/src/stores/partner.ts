@@ -101,8 +101,11 @@ const menuListConverter: FirestoreDataConverter<BokudeliPartnerMenuList> = {
   },
 }
 
-/** 業態は Callable だけが書くため、読み取り専用の converter */
-const serviceFormatConverter: FirestoreDataConverter<PartnerServiceFormat> = {
+/**
+ * 業態は Callable だけが書くため、読み取り専用の converter。
+ * serviceFormatList で使用するので export するが、他では使用しないこと
+ */
+export const serviceFormatConverter: FirestoreDataConverter<PartnerServiceFormat> = {
   toFirestore: (format: PartnerServiceFormat): DocumentData => {
     return format.toFirestore()
   },

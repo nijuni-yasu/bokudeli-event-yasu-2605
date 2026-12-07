@@ -3,13 +3,16 @@ import { getFirestore, Timestamp } from 'firebase-admin/firestore'
 import { getStorage } from 'firebase-admin/storage'
 import { createModuleLogger } from './utils/logger.js'
 import { copyStorageImageWithOriginal } from './utils/storageImageCopy.js'
-import { getPartner } from './stores/partner.js'
+import { getPartner, type Partner } from './stores/partner.js'
 import { getEventInCommunity } from './stores/event.js'
 import {
   convertPartnerMenusToEventMenus,
   isPartnerMenuSkippedForMinTotal,
 } from '@shokujii/common/utils/eventMenuConverter.js'
 import { isPartnerSuppliedItem } from '@shokujii/common/utils/eventItemType.js'
+import { pickMenusInMenuList } from '@shokujii/common/utils/menuList.js'
+import type { PartnerMenu } from '@shokujii/common/schemas/PartnerMenu.js'
+import type { Transaction } from 'firebase-admin/firestore'
 import { findMissingOptionIds, MENU_MIN_TOTAL_INVALID_MESSAGE } from '@shokujii/common/utils/menuOption.js'
 import {
   getMenuImageStoragePath,
@@ -18,6 +21,42 @@ import {
 } from '@shokujii/common/utils/storagePaths.js'
 
 const logger = createModuleLogger('eventMenusSnapshot')
+
+/**
+ * イベントにメニューリストがあれば、そのリストのメニューだけをリストの順に返す（#2564・15 §6.2）。
+ * 業態のない店舗のイベント（`menu_list_id` なし）は全メニューを返す（現行どおり）。
+ * リストが削除済みならメニューは 0 件、リストにあって見つからないメニューは読み飛ばしてエラーログを残す
+ */
+const resolveSnapshotMenus = async (
+  partner: Partner,
+  partnerMenus: PartnerMenu[],
+  menuListId: string | undefined,
+  eventId: string,
+  transaction?: Transaction,
+): Promise<PartnerMenu[]> => {
+  if (menuListId == null) {
+    return partnerMenus
+  }
+  const menuList = await partner.getMenuList(menuListId, transaction)
+  if (menuList == null) {
+    logger.error('Event menu list not found; snapshot has no partner menus', {
+      partnerId: partner.id,
+      eventId,
+      menuListId,
+    })
+    return []
+  }
+  const { menus, missingMenuIds } = pickMenusInMenuList(partnerMenus, menuList.menu_ids)
+  if (missingMenuIds.length > 0) {
+    logger.error('Menu list references missing menus; skipping them', {
+      partnerId: partner.id,
+      eventId,
+      menuListId,
+      missingMenuIds,
+    })
+  }
+  return menus
+}
 
 /**
  * 最新の PartnerMenu を EventMenu にスナップショットとして保存
@@ -48,7 +87,12 @@ export const savePartnerMenusToEventMenus = async (
   const effectiveSelectedMenuIds =
     selectedMenuIds ?? existingEventMenusForSelection.filter((m) => m.is_selected).map((m) => m.menu_id)
 
-  const partnerMenus = await partner.getMenus()
+  const partnerMenus = await resolveSnapshotMenus(
+    partner,
+    await partner.getMenus(),
+    eventForSelection.menu_list_id,
+    eventId,
+  )
   const partnerOptions = await partner.getOptions()
   const eventMenusToSave = convertPartnerMenusToEventMenus(
     partnerMenus,
@@ -130,10 +174,17 @@ export const savePartnerMenusToEventMenus = async (
       throw new Error(`Event ${eventId} not found`)
     }
 
-    const [freshPartnerMenus, freshPartnerOptions] = await Promise.all([
+    const [allFreshPartnerMenus, freshPartnerOptions] = await Promise.all([
       partner.getMenus(transaction),
       partner.getOptions(transaction),
     ])
+    const freshPartnerMenus = await resolveSnapshotMenus(
+      partner,
+      allFreshPartnerMenus,
+      event.menu_list_id,
+      eventId,
+      transaction,
+    )
     const existingEventMenus = await event.getMenus(transaction)
 
     await Promise.all(

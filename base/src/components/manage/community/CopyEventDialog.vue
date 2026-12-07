@@ -14,6 +14,10 @@ import {
   parseDatetimeStrings,
 } from '@shokujii/common/utils/datetime.js'
 import { getReservationLeadTimeMinMillis } from '@shokujii/common/utils/reservationLeadTime.js'
+import {
+  getCopiedServiceFormatEventTimes,
+  isEventInServiceFormatTime,
+} from '@shokujii/common/utils/serviceFormatEvent.js'
 import { eventCopy } from '@shokujii/base/apis/eventCopy.js'
 import { eventCopyRepeat } from '@shokujii/base/apis/eventCopyRepeat.js'
 import EventList from '@shokujii/base/components/EventList.vue'
@@ -142,6 +146,38 @@ const selectedShop = computed<BokudeliPartnerShop | null | undefined>(() => {
   return partnerStore.shops?.find((s) => s.shop_id === selectedEvent.value?.shop_id) ?? null
 })
 
+// eslint-disable-next-line no-unused-vars
+type IsCopyTimeOpen = (startMillis: number) => boolean
+
+/**
+ * コピー先の開始時刻が店舗（業態があれば業態）の時間に合うかの判定。
+ * undefined = 読み込み中、null = 店舗が見つからない（日付を絞らない）。
+ * 業態のあるイベントは業態の曜日・時間帯（テイクアウトは受取時刻）で見る。
+ * 業態が削除済みなら絞らない（コピー後に店舗を選び直す。15 §4.9）
+ */
+const isCopyTimeOpen = computed<IsCopyTimeOpen | null | undefined>(() => {
+  const shop = selectedShop.value
+  const event = selectedEvent.value
+  if (event == null) {
+    return undefined
+  }
+  if (shop == null) {
+    return shop
+  }
+  const serviceFormatId = event.service_format_id
+  if (serviceFormatId == null) {
+    return (ms: number) => isInShopTime(ms, shop)
+  }
+  const formatsByShop = usePartnerStore(event.partner_id).serviceFormatsByShop
+  if (formatsByShop == null) {
+    return undefined
+  }
+  const format = formatsByShop.get(shop.shop_id)?.find((f) => f.id === serviceFormatId)
+  return format == null
+    ? () => true
+    : (ms: number) => isEventInServiceFormatTime(format, getCopiedServiceFormatEventTimes(format, event, ms))
+})
+
 const INITIAL_CANDIDATE_DAYS_AHEAD = 14
 const MAX_SEARCH_DAYS = 7
 
@@ -167,9 +203,9 @@ watch(dialog, (isOpen) => {
   }
 })
 
-watch([selectedEvent, selectedShop], ([event, shop]) => {
+watch([selectedEvent, isCopyTimeOpen], ([event, isOpen]) => {
   const originalStartDateTime = event?.event_start_datetime
-  if (originalStartDateTime == null || shop == null) {
+  if (originalStartDateTime == null || isOpen == null) {
     return
   }
 
@@ -179,7 +215,7 @@ watch([selectedEvent, selectedShop], ([event, shop]) => {
 
   for (let i = 0; i < MAX_SEARCH_DAYS; i++) {
     const candidateTime = getStartOfDay(searchStart + i * oneDay) + offset
-    if (isInShopTime(candidateTime, shop)) {
+    if (isOpen(candidateTime)) {
       targetDateTime.value = candidateTime
       repeatStartDateTime.value = candidateTime
       return
@@ -201,14 +237,14 @@ const allowedDates = (date: unknown) => {
   if (targetTime < getReservationLeadTimeMinMillis(Date.now())) {
     return false
   }
-  const shop = selectedShop.value
-  if (shop === undefined) {
+  const isOpen = isCopyTimeOpen.value
+  if (isOpen === undefined) {
     return false
   }
-  if (shop === null) {
+  if (isOpen === null) {
     return true
   }
-  return isInShopTime(targetTime, shop)
+  return isOpen(targetTime)
 }
 
 const clampedRepeatCount = computed(() => {
@@ -220,8 +256,13 @@ const clampedRepeatCount = computed(() => {
 })
 
 const previewStartTimes = computed(() => {
-  const shop = selectedShop.value
-  if (copyType.value !== 'repeat' || shop == null || selectedEvent.value == null || repeatStartDateTime.value == null) {
+  const isOpen = isCopyTimeOpen.value
+  if (
+    copyType.value !== 'repeat' ||
+    isOpen == null ||
+    selectedEvent.value == null ||
+    repeatStartDateTime.value == null
+  ) {
     return []
   }
   const { startTimes } = computeEventRepeatCopyPreviewStartTimes({
@@ -230,7 +271,7 @@ const previewStartTimes = computed(() => {
     repeatInterval: repeatInterval.value,
     repeatUnit: repeatUnit.value,
     monthlyPattern: monthlyPattern.value,
-    isShopOpen: (ms) => isInShopTime(ms, shop),
+    isShopOpen: isOpen,
   })
   return startTimes
 })
@@ -286,7 +327,7 @@ const validationErrors = computed(() => {
     errors.push($t('manage.copy_event_modal.validation.max_count'))
     return errors
   }
-  if (previewStartTimes.value.length === 0 && selectedShop.value != null) {
+  if (previewStartTimes.value.length === 0 && isCopyTimeOpen.value != null) {
     errors.push($t('manage.copy_event_modal.validation.no_dates'))
   }
   return errors

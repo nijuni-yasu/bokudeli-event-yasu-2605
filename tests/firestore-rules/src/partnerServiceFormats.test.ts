@@ -59,6 +59,10 @@ describe('partners/{partner_id}/shops/{shop}/service_formats', () => {
     await assertSucceeds(formatsOf(null).get())
   })
 
+  it('イベント作成のため、全店舗の業態を collectionGroup で読める（#2564）', async () => {
+    await assertSucceeds(testEnv.unauthenticatedContext().firestore().collectionGroup('service_formats').get())
+  })
+
   it('店舗本人も直接は作成・変更・削除できない', async () => {
     const formats = formatsOf(PARTNER_A)
     await assertFails(formats.doc('new').set(formatData))

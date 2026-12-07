@@ -98,9 +98,9 @@ export const EventDbSchema = z.object({
   partner_id: z.string().nonempty(),
   shop_id: z.string().nonempty(),
   /** 店舗の業態（#2563 / #2564）。業態のある店舗のイベントで使う。業態のない店舗のイベントには無い */
-  service_format_id: NonEmptyStringSchema.optional(),
+  service_format_id: optionalDeleteField(NonEmptyStringSchema),
   /** 業態の menu_list_ids から選んだメニューリスト */
-  menu_list_id: NonEmptyStringSchema.optional(),
+  menu_list_id: optionalDeleteField(NonEmptyStringSchema),
   shop_name: z.string().nonempty(),
   event_name: z.string().nonempty(),
   event_payment: z.enum(EVENT_PAYMENT_VALUES),

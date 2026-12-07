@@ -386,6 +386,10 @@ export default {
     shop_cleared_incompatible_datetime:
       '受取時間帯（開始時刻の30分前〜開始時刻）が選択中の店舗の営業時間外になったため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     shop_cleared_postal_changed: '郵便番号を変更したため、店舗選択を解除しました。店舗選択画面で選び直してください。',
+    shop_cleared_service_format_datetime:
+      '開催日時が選択中の業態の曜日・時間帯に合わなくなったため、店舗選択を解除しました。店舗選択画面で選び直してください。',
+    shop_cleared_service_format_missing:
+      '選択していた業態が見つからないため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     organizer_deadline_cleared:
       '開催日時またはお店を変更したため、指定していた注文期限を取り消しました。「店舗への連絡事項」で注文期限を指定し直してください。',
     pickup_end_and_deadline_cleared:
@@ -440,6 +444,7 @@ export default {
     place_name_hint: '例：XXXスペース(任意)',
     place_url_hint: '例：https://example.com(任意)',
     address_hint: '※予約申請後「郵便番号」「住所1」「住所2」の変更はできませんのでご注意ください。',
+    address_locked_hint: 'イートインの会場はお店です。住所はお店の住所になります。',
     date: '開催日時',
     start_date: '開始日',
     end_date: '終了日',
@@ -452,7 +457,12 @@ export default {
     shop_range_min_orders: '注文の目安',
     shop_range_min_orders_unit: '個以上',
     button_selected: '選択中',
-    button_check_menu: 'メニューをみる',
+    button_select: '選択する',
+    button_detail: '詳細',
+    only_initial_shop: '選んだお店のカードだけを表示しています。',
+    show_other_shops: 'ほかの店舗も見る',
+    load_failed: '店舗の読み込みに失敗しました。',
+    retry: '再読み込み',
     shop_not_found: 'お店が見つかりませんでした',
     shop_genre: 'ジャンル',
     shop_hours_on_event_day: '開催日の営業時間',
@@ -467,9 +477,35 @@ export default {
       SHOP_NOT_IN_DELIVERY_AREA: '配達エリア外',
       SHOP_CLOSED_DAY: '開催日が定休日',
       SHOP_OUTSIDE_HOURS: '受取時間帯が営業時間外',
+      FORMAT_CLOSED_DAY: 'この曜日は受け付けていません',
+      FORMAT_OUTSIDE_HOURS: 'この時間帯は受け付けていません',
     },
     orderable_start_times: '注文できる開始時刻：{times}',
     unavailable_pickup_window_hint: '受取時間帯（開始時刻の30分前〜開始時刻）が営業時間に重なれば注文できます',
+  },
+  service_format: {
+    types: {
+      delivery: 'デリバリー',
+      takeout: 'テイクアウト',
+      eatin: 'イートイン',
+    },
+    filter_label: '提供のしかた',
+    time_range: '{0}〜{1}',
+    deadline_same_day: '当日 {0} 締切',
+    deadline_days_before: '{0}日前 {1} 締切',
+    deadline_minutes_before_pickup: '受け取りの {0} 分前締切',
+    deadline_minutes_before_start: '開始の {0} 分前締切',
+    max_quantity: '1 回の注文は {0} 個まで',
+    no_max_quantity: '上限なし',
+    range_min_orders: '{0}km まで {1} 個以上',
+    detail: {
+      name: '名前',
+      weekdays: '曜日',
+      time_range: '時間帯',
+      deadline: '注文期限',
+      max_quantity: '1 注文の上限',
+      menu_lists: 'メニューリスト',
+    },
   },
   shop_card: {
     distance: '距離',
@@ -623,6 +659,9 @@ export default {
     pick_up_time_hint_later:
       '※お店は {window} の間に商品をお届けします。イベント開始に合わせた受取時刻（{defaultWindow}）より遅らせています。',
     pick_up_time_hint_fixed: '※予約申請後は受取時刻を変更できません。',
+    pick_up_time_takeout: 'お店での受け取り時刻',
+    pick_up_time_hint_takeout: '※{time} にお店で商品を受け取ります。お店の受付時間帯の中から選んでください。',
+    takeout_pickup_place: '受け取り場所はお店の住所（{address}）です。',
     notice_title: '店舗への連絡事項',
     organizer_name: '担当者 氏名',
     organizer_company: '会社名/団体名',
@@ -630,7 +669,13 @@ export default {
     organizer_phone_personal: '電話番号（担当者）',
     organizer_phone_company: '電話番号（会社/団体）',
     organizer_phone_hint: '※商品受取時に対応できる電話番号をご記載ください。',
+    organizer_phone_hint_takeout: '※受け取り時に連絡がつく電話番号をご記載ください。',
+    organizer_phone_hint_eatin: '※当日連絡がつく電話番号をご記載ください。',
     organizer_memo: '配達受取場所について',
+    organizer_memo_takeout: '受け取りについて',
+    organizer_memo_eatin: 'お店への相談事項',
+    organizer_memo_placeholder_takeout: '例: 2 名で受け取りに伺います。',
+    organizer_memo_placeholder_eatin: '例: 席の配置について相談させてください。',
     organizer_memo_placeholder:
       'XXXXビルに付きましたら、搬入口からOOFまでお上がりください。到着したらお電話ください。よろしくお願いします。',
     bill_title: '請求先情報',
@@ -867,6 +912,13 @@ export default {
     shop_not_open:
       '選択中の店舗の営業時間外です。受取時間帯（開始時刻の30分前〜開始時刻）が営業時間にかかるよう、開催開始日時を設定してください。',
     shop_not_in_delivery_area: '選択中の店舗は開催地への配達対象外です。別の店舗を選び直してください。',
+    service_format_required:
+      'お店の提供方法（デリバリー・テイクアウト・イートイン）が選ばれていません。店舗を選び直してください。',
+    service_format_not_found: '選んだ提供方法はお店で受け付けなくなりました。店舗を選び直してください。',
+    service_format_not_open:
+      '開催日時が、選んだ提供方法の曜日・時間帯に合っていません。テイクアウトは受け取り時刻で判定します。日時か店舗を選び直してください。',
+    menu_list_not_in_service_format:
+      'メニューリストが選ばれていないか、お店で使えなくなりました。メニューを選び直してください。',
     organizer_deadline_out_of_range:
       '指定した注文期限は選べる範囲外です。お店の注文期限より前で、予約申請の2日後より後の時刻を指定し直してください。',
     pickup_end_out_of_range:

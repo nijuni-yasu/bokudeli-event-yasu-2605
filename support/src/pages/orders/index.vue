@@ -2,6 +2,8 @@
 import { orderBy, where, type QueryConstraint } from 'firebase/firestore'
 import { useOrderListStore, type OrderListStore } from '@shokujii/base/stores/orderList.js'
 import { useEventStore } from '@shokujii/base/stores/event.js'
+import { useServiceFormatListStore } from '@shokujii/base/stores/serviceFormatList.js'
+import { resolveEventServiceFormatType } from '@shokujii/base/utils/serviceFormatLabels.js'
 import { convertToDatetime } from '@shokujii/common/utils/datetime.js'
 import type { EventMemberOrder } from '@shokujii/common/schemas/EventMemberOrder.js'
 import { getEventUrl } from '@/utils/urls'
@@ -22,6 +24,7 @@ const RECENT_ORDER_DAYS = 7
 
 const route = useRoute()
 const router = useRouter()
+const { t: $t } = useI18n()
 
 const searchQuery = ref('')
 
@@ -62,7 +65,28 @@ watch(
 
 const showRecentFilter = computed(() => isQueryFlagActive(route.query.recent, '7'))
 
-type EventSummary = { eventName: string; communityName: string; communityAccount: string; shopName: string }
+type EventSummary = {
+  eventName: string
+  communityName: string
+  communityAccount: string
+  shopName: string
+  shopId: string
+  serviceFormatId?: string
+}
+
+/** 業態のラベル（表示のみ。15 §5.4） */
+const serviceFormatListStore = useServiceFormatListStore()
+void serviceFormatListStore.load()
+const serviceFormatLabel = (summary: EventSummary | undefined): string => {
+  if (summary == null) {
+    return ''
+  }
+  const type = resolveEventServiceFormatType(
+    { shop_id: summary.shopId, service_format_id: summary.serviceFormatId },
+    serviceFormatListStore.formatsByShopId,
+  )
+  return type == null ? '' : $t(`service_format.types.${type}`)
+}
 
 /** 表示行の event_id だけを解決する。旧 manager のような全コミュニティ走査はしない。 */
 const eventSummaries = ref<Map<string, EventSummary>>(new Map())
@@ -94,6 +118,8 @@ watch(
               communityName: event.community_name,
               communityAccount: event.community_account,
               shopName: event.shop_name ?? '',
+              shopId: event.shop_id,
+              serviceFormatId: event.service_format_id,
             },
           }
         } catch (error) {
@@ -204,6 +230,7 @@ const selectedSummary = computed(() => {
                 <span v-else-if="failedEventIds.has(row.eventId)" class="text-medium-emphasis">—</span>
                 <v-progress-circular v-else indeterminate size="16" width="2" />
                 <div class="support-cell-sub">{{ eventSummaries.get(row.eventId)?.communityName }}</div>
+                <div class="support-cell-sub">{{ serviceFormatLabel(eventSummaries.get(row.eventId)) }}</div>
               </td>
               <td>
                 <SupportStatusTicket
@@ -270,6 +297,9 @@ const selectedSummary = computed(() => {
         </SupportDetailField>
         <SupportDetailField :label="$t('orders.shop_name')">
           {{ selectedSummary?.shopName || '—' }}
+        </SupportDetailField>
+        <SupportDetailField :label="$t('orders.service_format')">
+          {{ serviceFormatLabel(selectedSummary) || '—' }}
         </SupportDetailField>
         <SupportDetailField :label="$t('orders.option')">
           {{

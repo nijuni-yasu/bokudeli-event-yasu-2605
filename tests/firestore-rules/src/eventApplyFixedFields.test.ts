@@ -30,11 +30,19 @@ const FIXED_FIELDS = [
   'event_deadline_datetime',
   'event_shop_deadline_datetime',
   'event_organizer_deadline_datetime',
+  // 業態とメニューリスト（#2564。15 §4.7）
+  'service_format_id',
+  'menu_list_id',
 ] as const
+
+const STRING_FIELDS: readonly string[] = ['service_format_id', 'menu_list_id']
 
 const BASE_MILLIS = Date.UTC(2027, 0, 10, 3, 0)
 const original = Timestamp.fromMillis(BASE_MILLIS)
 const changed = Timestamp.fromMillis(BASE_MILLIS - 15 * 60 * 1000)
+/** 欄の型に合わせた元の値と変更後の値 */
+const valuesOf = (field: string): { before: Timestamp | string; after: Timestamp | string } =>
+  STRING_FIELDS.includes(field) ? { before: 'id-1', after: 'id-2' } : { before: original, after: changed }
 
 let testEnv: RulesTestEnvironment
 
@@ -93,61 +101,62 @@ describe('予約申請後に固定する欄の firestore rules', () => {
   })
 
   describe.each(FIXED_FIELDS)('%s', (field) => {
+    const { before, after } = valuesOf(field)
     it('下書きではコミュマネが変更できる', async () => {
-      await seedEvent('in_draft', { [field]: original })
-      await assertSucceeds(eventRef(MANAGER).update({ [field]: changed }))
+      await seedEvent('in_draft', { [field]: before })
+      await assertSucceeds(eventRef(MANAGER).update({ [field]: after }))
     })
 
     it('下書きではコミュマネが削除できる', async () => {
-      await seedEvent('in_draft', { [field]: original })
+      await seedEvent('in_draft', { [field]: before })
       await assertSucceeds(eventRef(MANAGER).update({ [field]: deleteField() }))
     })
 
     it('下書きから予約申請へ切り替える書き込みで設定できる', async () => {
       await seedEvent('in_draft', {})
       await assertSucceeds(
-        eventRef(MANAGER).update({ event_status: { value: 'applying_reservation' }, [field]: changed }),
+        eventRef(MANAGER).update({ event_status: { value: 'applying_reservation' }, [field]: after }),
       )
     })
 
     it('予約申請中はコミュマネが変更できない', async () => {
-      await seedEvent('applying_reservation', { [field]: original })
-      await assertFails(eventRef(MANAGER).update({ [field]: changed }))
+      await seedEvent('applying_reservation', { [field]: before })
+      await assertFails(eventRef(MANAGER).update({ [field]: after }))
     })
 
     it('予約承認後はコミュマネが削除できない', async () => {
-      await seedEvent('accepting_order', { [field]: original })
+      await seedEvent('accepting_order', { [field]: before })
       await assertFails(eventRef(MANAGER).update({ [field]: deleteField() }))
     })
 
     it('予約申請中に未設定の欄をコミュマネが追加できない', async () => {
       await seedEvent('applying_reservation', {})
-      await assertFails(eventRef(MANAGER).update({ [field]: changed }))
+      await assertFails(eventRef(MANAGER).update({ [field]: after }))
     })
 
     it('予約申請中でも欄を変えなければコミュマネは他の項目を更新できる', async () => {
-      await seedEvent('applying_reservation', { [field]: original })
-      await assertSucceeds(eventRef(MANAGER).update({ organizer_memo: 'updated', [field]: original }))
+      await seedEvent('applying_reservation', { [field]: before })
+      await assertSucceeds(eventRef(MANAGER).update({ organizer_memo: 'updated', [field]: before }))
     })
 
     it('下書きでは店舗も変更できる', async () => {
-      await seedEvent('in_draft', { [field]: original })
-      await assertSucceeds(eventRef(PARTNER).update({ [field]: changed }))
+      await seedEvent('in_draft', { [field]: before })
+      await assertSucceeds(eventRef(PARTNER).update({ [field]: after }))
     })
 
     it('予約申請中は店舗が変更できない', async () => {
-      await seedEvent('applying_reservation', { [field]: original })
-      await assertFails(eventRef(PARTNER).update({ [field]: changed }))
+      await seedEvent('applying_reservation', { [field]: before })
+      await assertFails(eventRef(PARTNER).update({ [field]: after }))
     })
 
     it('店舗は欄を変えずに予約を承認できる', async () => {
-      await seedEvent('applying_reservation', { [field]: original })
+      await seedEvent('applying_reservation', { [field]: before })
       await assertSucceeds(eventRef(PARTNER).update({ event_status: { value: 'accepting_order' } }))
     })
 
     it('運営は予約承認後も修正できる', async () => {
-      await seedEvent('accepting_order', { [field]: original })
-      await assertSucceeds(eventRef(SUPPORT).update({ [field]: changed }))
+      await seedEvent('accepting_order', { [field]: before })
+      await assertSucceeds(eventRef(SUPPORT).update({ [field]: after }))
     })
   })
 

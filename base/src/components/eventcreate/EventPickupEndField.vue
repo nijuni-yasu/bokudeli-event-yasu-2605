@@ -11,13 +11,20 @@ import {
   getEventPickupEndOptions,
   isEventPickupEndSpecified,
 } from '@shokujii/common/utils/eventPickup.js'
+import type { PartnerServiceFormat } from '@shokujii/common/schemas/PartnerServiceFormat.js'
+import { getServiceFormatPickupEndOptions } from '@shokujii/common/utils/serviceFormatEvent.js'
 
 /**
  * 受取時刻（受取枠の終わり）の指定欄（#1427）。
  * 下書きのあいだだけ選べる。お店の承認後（予約申請後）は表示のみ。
+ * 業態のある店舗は業態の時間帯から選ぶ。テイクアウトは「お店での受け取り時刻」（15 §4.5）。イートインでは使わない
  */
 const event = defineModel<BokudeliEvent>({ required: true })
 const shop = defineModel<BokudeliPartnerShop | null>('shop', { required: true })
+
+const props = withDefaults(defineProps<{ serviceFormat?: PartnerServiceFormat | null }>(), { serviceFormat: null })
+
+const isTakeout = computed(() => props.serviceFormat?.service_format === 'takeout')
 
 const { t: $t } = useI18n()
 
@@ -31,18 +38,20 @@ type PickupItem = { title: string; value: number; subtitle?: string }
 
 const items = computed<PickupItem[]>(() => {
   const start = event.value.event_start_datetime
+  const rangeSource = {
+    event_start_datetime: start,
+    event_end_datetime: event.value.event_end_datetime,
+    event_deadline_datetime: event.value.event_deadline_datetime,
+  }
+  const format = props.serviceFormat
   const options =
-    shop.value != null
-      ? getEventPickupEndOptions(
-          {
-            event_start_datetime: start,
-            event_end_datetime: event.value.event_end_datetime,
-            event_deadline_datetime: event.value.event_deadline_datetime,
-          },
-          shop.value,
-        )
-      : []
-  const values = options.includes(start) ? options : [start, ...options].sort((a, b) => a - b)
+    shop.value == null
+      ? []
+      : format != null
+        ? getServiceFormatPickupEndOptions(rangeSource, format)
+        : getEventPickupEndOptions(rangeSource, shop.value)
+  // テイクアウトは開始時刻が業態の時間帯の外になりうるため、選べる時刻だけを出す
+  const values = options.includes(start) || isTakeout.value ? options : [start, ...options].sort((a, b) => a - b)
   const current = pickupEnd.value
   if (!values.includes(current)) {
     // 範囲外になった指定も選択中として見せる（予約申請時にエラーで指定し直してもらう）
@@ -50,12 +59,14 @@ const items = computed<PickupItem[]>(() => {
     values.sort((a, b) => a - b)
   }
   return values.map((value) => {
-    const title = $t('shop_notice.pick_up_time_option', {
-      start: convertToTimeString(value - PICKUP_WINDOW_MILLIS),
-      end: convertToTimeString(value),
-    })
+    const title = isTakeout.value
+      ? convertToTimeString(value)
+      : $t('shop_notice.pick_up_time_option', {
+          start: convertToTimeString(value - PICKUP_WINDOW_MILLIS),
+          end: convertToTimeString(value),
+        })
     // 初期値（イベント開始時刻に届け終わる枠）だけ、プルダウンの 2 行目で意味を添える
-    return value === start
+    return value === start && !isTakeout.value
       ? { value, title, subtitle: $t('shop_notice.pick_up_time_option_default_subtitle') }
       : { value, title }
   })
@@ -75,9 +86,18 @@ const selected = computed<number>({
   },
 })
 
-const windowText = computed(() => formatWindow(pickupEnd.value))
+const windowText = computed(() =>
+  isTakeout.value ? convertToTimeString(pickupEnd.value) : formatWindow(pickupEnd.value),
+)
+
+const label = computed(() =>
+  isTakeout.value ? $t('shop_notice.pick_up_time_takeout') : $t('shop_notice.pick_up_time'),
+)
 
 const hint = computed(() => {
+  if (isTakeout.value) {
+    return $t('shop_notice.pick_up_time_hint_takeout', { time: windowText.value })
+  }
   if (!isEventPickupEndSpecified(event.value)) {
     return $t('shop_notice.pick_up_time_hint', { window: windowText.value })
   }
@@ -99,7 +119,7 @@ const hint = computed(() => {
     v-model="selected"
     :items="items"
     :item-props="itemProps"
-    :label="$t('shop_notice.pick_up_time')"
+    :label="label"
     :prepend-inner-icon="mdiHandExtendedOutline"
     :disabled="shop == null"
     variant="outlined"
@@ -109,7 +129,7 @@ const hint = computed(() => {
   <v-text-field
     v-else
     :model-value="windowText"
-    :label="$t('shop_notice.pick_up_time')"
+    :label="label"
     :prepend-inner-icon="mdiHandExtendedOutline"
     readonly
     variant="solo-filled"

@@ -183,7 +183,7 @@ service cloud.firestore {
             return (resource == null && eventMinimumParticipantsCreateValid())
                 || (resource != null && eventMinimumParticipantsManagerUpdateValid());
         }
-        // 予約申請で確定し、以後は変えられない欄（#1427 受取時刻、#1797 注文期限）。Functions は Admin SDK で書くので Rules の対象外。
+        // 予約申請で確定し、以後は変えられない欄（#1427 受取時刻、#1797 注文期限、#2564 業態・メニューリスト）。Functions は Admin SDK で書くので Rules の対象外。
         // 受取時刻が未指定のときは開始日時を受取時刻に使うので、開始日時も含める。
         // partner_id は店舗の更新権限の判定に使うため、申請後に差し替えて店舗として固定を外せないよう含める
         function eventApplyFixedKeys() {
@@ -194,6 +194,9 @@ service cloud.firestore {
                 'event_deadline_datetime',
                 'event_shop_deadline_datetime',
                 'event_organizer_deadline_datetime',
+                // 業態とメニューリスト（#2564）。申請後に変えるとお店が承認した提供方法・メニューが変わる
+                'service_format_id',
+                'menu_list_id',
             ];
         }
         function eventStatusValue(data) {
@@ -610,6 +613,10 @@ service cloud.firestore {
             }
         }
         match /{path=**}/shops/{shop} {
+            allow read: if true
+        }
+        // イベント作成で全店舗の業態を読む（#2564）。書き込みは Callable のみ
+        match /{path=**}/service_formats/{serviceFormat} {
             allow read: if true
         }
     }

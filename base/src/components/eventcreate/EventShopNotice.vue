@@ -10,6 +10,7 @@ import { mdiStorefrontOutline, mdiEmailOutline, mdiCalendar, mdiAccountCheckOutl
 import { convertToDuration, convertToDatetimeWeekdayShort } from '@shokujii/common/utils/datetime.js'
 import { computeMinimumParticipantsJudgmentDatetime } from '@shokujii/common/utils/minimumParticipants.js'
 import { type BokudeliPartnerShop } from '@shokujii/base/stores/partner.js'
+import type { PartnerServiceFormat, ServiceFormatType } from '@shokujii/common/schemas/PartnerServiceFormat.js'
 
 const emit = defineEmits<{
   sendReserveMail: []
@@ -17,6 +18,32 @@ const emit = defineEmits<{
 
 const event = defineModel<BokudeliEvent>({ required: true })
 const shop = defineModel<BokudeliPartnerShop | null>('shop', { required: true })
+
+/** 選択中の業態。業態のない店舗は null（デリバリーとして現行の表示） */
+const props = withDefaults(defineProps<{ serviceFormat?: PartnerServiceFormat | null }>(), { serviceFormat: null })
+
+const formatType = computed<ServiceFormatType>(() => props.serviceFormat?.service_format ?? 'delivery')
+
+/** 業態ごとのメモ欄のラベル・例文と電話番号のヒント（15 §4.5） */
+const FORMAT_TEXT_KEYS: Record<ServiceFormatType, { memo: string; memoPlaceholder: string; phoneHint: string }> = {
+  delivery: {
+    memo: 'shop_notice.organizer_memo',
+    memoPlaceholder: 'shop_notice.organizer_memo_placeholder',
+    phoneHint: 'shop_notice.organizer_phone_hint',
+  },
+  takeout: {
+    memo: 'shop_notice.organizer_memo_takeout',
+    memoPlaceholder: 'shop_notice.organizer_memo_placeholder_takeout',
+    phoneHint: 'shop_notice.organizer_phone_hint_takeout',
+  },
+  eatin: {
+    memo: 'shop_notice.organizer_memo_eatin',
+    memoPlaceholder: 'shop_notice.organizer_memo_placeholder_eatin',
+    phoneHint: 'shop_notice.organizer_phone_hint_eatin',
+  },
+}
+const formatTextKeys = computed(() => FORMAT_TEXT_KEYS[formatType.value])
+
 const formRef = ref<{ validate: () => Promise<{ valid: boolean }> }>()
 
 const { t: $t } = useI18n()
@@ -136,14 +163,17 @@ defineExpose({
             />
           </v-col>
         </v-row>
-        <v-row class="justify-center">
+        <v-row v-if="formatType !== 'eatin'" class="justify-center">
           <v-col cols="12">
-            <event-pickup-end-field v-model="event" v-model:shop="shop" />
+            <event-pickup-end-field v-model="event" v-model:shop="shop" :service-format="serviceFormat" />
+            <p v-if="formatType === 'takeout'" class="text-body-2 mt-2">
+              {{ $t('shop_notice.takeout_pickup_place', { address: shop_address }) }}
+            </p>
           </v-col>
         </v-row>
         <v-row class="justify-center">
           <v-col cols="12">
-            <event-organizer-deadline-field v-model="event" v-model:shop="shop" />
+            <event-organizer-deadline-field v-model="event" v-model:shop="shop" :service-format="serviceFormat" />
           </v-col>
         </v-row>
         <v-row v-if="minimumParticipants != null" class="justify-center">
@@ -225,7 +255,7 @@ defineExpose({
                   :label="$t('shop_notice.organizer_phone_personal')"
                   :rules="[requiredValidator, phoneValidator]"
                   :readonly="event.event_status.value !== 'in_draft'"
-                  :hint="$t('shop_notice.organizer_phone_hint')"
+                  :hint="$t(formatTextKeys.phoneHint)"
                 />
               </v-col>
             </v-row>
@@ -239,7 +269,7 @@ defineExpose({
                   :label="$t('shop_notice.organizer_phone_company')"
                   :rules="[phoneValidator]"
                   :readonly="event.event_status.value !== 'in_draft'"
-                  :hint="$t('shop_notice.organizer_phone_hint')"
+                  :hint="$t(formatTextKeys.phoneHint)"
                 />
               </v-col>
             </v-row>
@@ -249,9 +279,9 @@ defineExpose({
                   v-model="event.organizer_memo"
                   :variant="textFieldVariant"
                   rows="4"
-                  :label="$t('shop_notice.organizer_memo')"
+                  :label="$t(formatTextKeys.memo)"
                   :rules="[requiredValidator]"
-                  :placeholder="$t('shop_notice.organizer_memo_placeholder')"
+                  :placeholder="$t(formatTextKeys.memoPlaceholder)"
                   :readonly="event.event_status.value !== 'in_draft'"
                 />
               </v-col>
