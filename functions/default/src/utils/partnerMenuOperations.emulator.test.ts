@@ -1,7 +1,12 @@
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { initializeApp, deleteApp } from 'firebase-admin/app'
 import { getFirestore } from 'firebase-admin/firestore'
-import type { SavePartnerMenuRequest, SavePartnerOptionRequest } from '@shokujii/common/apis/partnerMenu.js'
+import {
+  PARTNER_MENU_ERROR_MESSAGES,
+  type SavePartnerMenuRequest,
+  type SavePartnerOptionRequest,
+} from '@shokujii/common/apis/partnerMenu.js'
+import { PartnerMenuList } from '@shokujii/common/schemas/PartnerMenuList.js'
 import {
   savePartnerMenuHandler,
   savePartnerOptionHandler,
@@ -45,6 +50,46 @@ describe.skipIf(process.env.FIRESTORE_EMULATOR_HOST == null)('店舗メニュー
   })
   beforeEach(async () => {
     await getFirestore().recursiveDelete(getFirestore().collection('partners'))
+  })
+
+  const seedMenuList = async (menuListId: string, menuIds: string[]): Promise<void> => {
+    const partner = new Partner(auth.uid)
+    await getFirestore().runTransaction(async (transaction) => {
+      partner.saveMenuList(
+        new PartnerMenuList(auth.uid, menuListId, { menu_list_name: 'デリバリーメニュー', menu_ids: menuIds }),
+        transaction,
+      )
+    })
+  }
+
+  it('新規メニューを選んだリストの末尾に足し、再送では足し直さない', async () => {
+    await savePartnerOptionHandler({ auth, data: optionInput() })
+    await seedMenuList('list-a', ['menu-0'])
+    await seedMenuList('list-b', ['menu-0'])
+    const data = { ...menuInput('menu-new'), add_to_menu_list_ids: ['list-a'] }
+    await savePartnerMenuHandler({ auth, data })
+    await savePartnerMenuHandler({ auth, data })
+    const partner = new Partner(auth.uid)
+    expect((await partner.getMenuList('list-a'))?.menu_ids).toEqual(['menu-0', 'menu-new'])
+    expect((await partner.getMenuList('list-b'))?.menu_ids).toEqual(['menu-0'])
+    expect(await partner.getMenu('menu-new')).toBeDefined()
+  })
+
+  it('入れるリストが無い・上限に達しているときはメニューも保存しない', async () => {
+    await savePartnerOptionHandler({ auth, data: optionInput() })
+    await seedMenuList(
+      'list-full',
+      Array.from({ length: 100 }, (_, i) => `menu-${i}`),
+    )
+    await expect(
+      savePartnerMenuHandler({ auth, data: { ...menuInput('menu-x'), add_to_menu_list_ids: ['missing'] } }),
+    ).rejects.toMatchObject({ code: 'failed-precondition', message: PARTNER_MENU_ERROR_MESSAGES.menuListMissing })
+    await expect(
+      savePartnerMenuHandler({ auth, data: { ...menuInput('menu-x'), add_to_menu_list_ids: ['list-full'] } }),
+    ).rejects.toMatchObject({ code: 'failed-precondition', message: PARTNER_MENU_ERROR_MESSAGES.menuListFull })
+    const partner = new Partner(auth.uid)
+    expect(await partner.getMenu('menu-x')).toBeUndefined()
+    expect((await partner.getMenuList('list-full'))?.menu_ids).toHaveLength(100)
   })
 
   it('未認証・不正入力では書き込まない', async () => {

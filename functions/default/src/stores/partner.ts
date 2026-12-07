@@ -173,6 +173,16 @@ export class Partner {
     return snapshot.data()
   }
 
+  saveMenuList(menuList: PartnerMenuList, transaction: Transaction): void {
+    const menuListRef = getFirestore()
+      .collection('partners')
+      .doc(this.id)
+      .collection('menu_lists')
+      .doc(menuList.id)
+      .withConverter(new PartnerMenuListConverter())
+    transaction.set(menuListRef, menuList)
+  }
+
   private serviceFormatsRef(shopId: string) {
     return getFirestore()
       .collection('partners')

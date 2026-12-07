@@ -8,6 +8,7 @@ import MenuCard from '@shokujii/base/components/MenuCard.vue'
 import { mdiPlus, mdiClose } from '@mdi/js'
 import { useNotification } from '@shokujii/base/composable/notification.js'
 import { VueDraggableNext as draggable } from 'vue-draggable-next'
+import { getDefaultNewMenuListIds, menuSaveErrorKey } from '@/utils/newMenuLists'
 
 /** メニュー 0 件時のプレビュー用（新規作成ダイアログには使わない） */
 const EXAMPLE_MENU_IMAGE_URL = '/deli_example.png'
@@ -21,6 +22,13 @@ const partnerStore = usePartnerStore(partnerId)
 
 const menus = computed<BokudeliPartnerMenu[]>(() => partnerStore.menus ?? [])
 const options = computed<BokudeliPartnerOption[]>(() => partnerStore.options ?? [])
+const menuLists = computed(() => partnerStore.menuLists ?? [])
+
+/** まだ保存していないメニュー（ID は開いたときに採番済み） */
+const isNewMenu = (menu: BokudeliPartnerMenu): boolean => menus.value.find((m) => m.menu_id === menu.menu_id) == null
+
+/** 新規作成で「入れるメニューリスト」にチェックしたリスト（#2562） */
+const newMenuListIds = ref<string[]>([])
 
 // 並び替え用のローカル状態
 const sortMenuIds = ref<string[]>([])
@@ -68,6 +76,14 @@ const dialog = computed({
 
 const openDialog = (menu: BokudeliPartnerMenu) => {
   targetMenu.value = Object.assign(Object.create(Object.getPrototypeOf(menu)), menu)
+  const formatsByShop = partnerStore.serviceFormatsByShop
+  newMenuListIds.value =
+    isNewMenu(menu) && formatsByShop != null
+      ? getDefaultNewMenuListIds(
+          formatsByShop,
+          menuLists.value.map((menuList) => menuList.menu_list_id),
+        )
+      : []
 }
 const saveMenu = async (menu: BokudeliPartnerMenu, file: File | null): Promise<boolean> => {
   if (isSaving.value) {
@@ -91,21 +107,22 @@ const saveMenu = async (menu: BokudeliPartnerMenu, file: File | null): Promise<b
       notification.show($t('menu_edit_card.error_min_total'), 'error')
       return false
     }
+    const isNew = isNewMenu(menu)
     // 新規作成の場合、menu_sort_number を設定
-    if (menu.menu_id == null || menus.value.find((m) => m.menu_id === menu.menu_id) == null) {
+    if (isNew) {
       // 既存のメニュー数をカウントして最後の値にする
       const menuCount = menus.value?.length ?? 0
       menu.menu_sort_number = menuCount
     }
     // 編集保存の場合、menu_sort_number は既に targetMenu に設定されているので変更しない
 
-    await partnerStore.updateMenu(menu, file ?? undefined)
+    await partnerStore.updateMenu(menu, file ?? undefined, isNew ? newMenuListIds.value : [])
     notification.show($t('menu.saved'), 'success')
     dialog.value = false
     return true
   } catch (e) {
     console.error(e)
-    notification.show($t('menu.save_error'), 'error')
+    notification.show($t(menuSaveErrorKey(e)), 'error')
     return false
   } finally {
     isSaving.value = false
@@ -239,6 +256,19 @@ const saveSortOrder = async () => {
       @cancel="dialog = false"
     >
       <template #title> {{ targetMenu.menu_id == null ? $t('menu.add') : $t('menu.edit') }} </template>
+      <template v-if="isNewMenu(targetMenu) && menuLists.length > 0" #extra>
+        <div class="text-subtitle-2">{{ $t('menu_lists.new_menu_lists') }}</div>
+        <v-checkbox
+          v-for="menuList in menuLists"
+          :key="menuList.menu_list_id"
+          v-model="newMenuListIds"
+          :value="menuList.menu_list_id"
+          :label="menuList.menu_list_name"
+          hide-details
+          density="compact"
+        />
+        <p class="text-caption text-medium-emphasis">{{ $t('menu_lists.new_menu_lists_hint') }}</p>
+      </template>
     </MenuEditCard>
   </v-dialog>
 </template>

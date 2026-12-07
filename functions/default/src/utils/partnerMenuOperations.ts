@@ -1,5 +1,5 @@
 import { HttpsError } from 'firebase-functions/https'
-import { getFirestore } from 'firebase-admin/firestore'
+import { getFirestore, type Transaction } from 'firebase-admin/firestore'
 import { DateTime } from 'luxon'
 import {
   SavePartnerMenuRequestSchema,
@@ -7,8 +7,10 @@ import {
   DeletePartnerOptionRequestSchema,
   DeletePartnerMenuRequestSchema,
   SortPartnerMenusRequestSchema,
+  PARTNER_MENU_ERROR_MESSAGES,
 } from '@shokujii/common/apis/partnerMenu.js'
 import { PartnerMenu } from '@shokujii/common/schemas/PartnerMenu.js'
+import type { PartnerMenuList } from '@shokujii/common/schemas/PartnerMenuList.js'
 import { PartnerOption } from '@shokujii/common/schemas/PartnerOption.js'
 import {
   findMissingOptionIds,
@@ -36,6 +38,21 @@ function assertMenuOptions(menu: PartnerMenu, options: PartnerOption[]): void {
   }
 }
 
+/** 新規メニューを足すリストを、書き込みより前に同じトランザクションで読む */
+async function loadMenuListsToAdd(
+  partner: Partner,
+  menuListIds: string[],
+  transaction: Transaction,
+): Promise<PartnerMenuList[]> {
+  const menuLists = await Promise.all(menuListIds.map((id) => partner.getMenuList(id, transaction)))
+  return menuLists.map((menuList) => {
+    if (menuList == null) {
+      throw new HttpsError('failed-precondition', PARTNER_MENU_ERROR_MESSAGES.menuListMissing)
+    }
+    return menuList
+  })
+}
+
 export async function savePartnerMenuHandler(request: PartnerRequest): Promise<void> {
   const partner = authenticatedPartner(request)
   const parsed = SavePartnerMenuRequestSchema.safeParse(request.data)
@@ -47,13 +64,25 @@ export async function savePartnerMenuHandler(request: PartnerRequest): Promise<v
     // オプションの読取を同じトランザクションに含め、削除・編集と直列化する。
     const loaded = await Promise.all(input.option_ids.map((id) => partner.getOption(id, transaction)))
     const options = loaded.filter((option): option is PartnerOption => option != null)
+    // 新規作成のときだけリストに足す。再送で既存になったときは足し直さない
+    const menuLists =
+      existing == null ? await loadMenuListsToAdd(partner, input.add_to_menu_list_ids ?? [], transaction) : []
     const menu = new PartnerMenu(partner.id, input.menu_id, {
       ...existing,
       ...input,
       menu_sort_number: existing?.menu_sort_number ?? input.menu_sort_number,
     })
     assertMenuOptions(menu, options)
+    for (const menuList of menuLists) {
+      if (!menuList.menu_ids.includes(menu.id)) {
+        menuList.menu_ids = [...menuList.menu_ids, menu.id]
+      }
+      if (!menuList.isValidForDatabase()) {
+        throw new HttpsError('failed-precondition', PARTNER_MENU_ERROR_MESSAGES.menuListFull)
+      }
+    }
     await partner.saveMenu(menu, transaction)
+    menuLists.forEach((menuList) => partner.saveMenuList(menuList, transaction))
   })
 }
 

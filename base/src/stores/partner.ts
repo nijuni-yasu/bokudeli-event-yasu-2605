@@ -370,7 +370,12 @@ export const usePartnerStore = (partnerId: string) => {
       return await setDoc(shopRef, data, { merge: true })
     }
 
-    const updateMenu = async (data: BokudeliPartnerMenu, image?: File) => {
+    /** addToMenuListIds: 新規作成のとき、末尾にメニューを足すメニューリスト（#2562）。編集時は空配列 */
+    const updateMenu = async (
+      data: BokudeliPartnerMenu,
+      image: File | undefined,
+      addToMenuListIds: readonly string[],
+    ) => {
       if (image != null) {
         await uploadImage(image, getMenuImageStoragePath(partnerRef.id, data.menu_id))
         _menuImageCacheBusters.value = new Map(_menuImageCacheBusters.value).set(data.menu_id, Date.now())
@@ -386,6 +391,7 @@ export const usePartnerStore = (partnerId: string) => {
         menu_date_start: data.menu_date_start,
         menu_date_end: data.menu_date_end,
         option_ids: data.option_ids,
+        ...(addToMenuListIds.length > 0 ? { add_to_menu_list_ids: [...addToMenuListIds] } : {}),
       })
     }
 

@@ -337,6 +337,9 @@ onBeforeUnmount(() => {
               />
               <p class="menu-edit-card__hint text-error">{{ minTotalRule() === true ? '' : minTotalRule() }}</p>
             </div>
+            <div v-if="$slots.extra" class="menu-edit-card__section">
+              <slot name="extra" />
+            </div>
             <div class="menu-edit-card__switch">
               <v-switch
                 v-model="menu.is_sold_out"

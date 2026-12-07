@@ -169,6 +169,9 @@ export default {
     delete_confirm: 'メニューを削除しますか？',
     saved: 'メニューを保存しました',
     save_error: '保存できませんでした',
+    save_error_menu_list_missing: '選んだメニューリストが削除されていました。画面を開き直してください。',
+    save_error_menu_list_full:
+      'メニューリストに入るメニューは 100 品までです。チェックを外すか、メニューリストを整理してください。',
     deleted: 'メニューを削除しました',
     delete_error: '削除できませんでした',
     save_sort_order: '並び順を保存',
