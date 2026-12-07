@@ -15,18 +15,14 @@ import ConfirmDialog from '@shokujii/base/components/ConfirmDialog.vue'
 import ServiceFormatFilter from '@shokujii/base/components/eventcreate/ServiceFormatFilter.vue'
 import ServiceFormatCardDetail from '@shokujii/base/components/eventcreate/ServiceFormatCardDetail.vue'
 import { convertStoragePathToURL } from '@shokujii/base/utils/storage.js'
-import {
-  serviceFormatDeadlineLabel,
-  serviceFormatTimeRangeLabel,
-  serviceFormatWeekdaysLabel,
-} from '@shokujii/base/utils/serviceFormatLabels.js'
+import { serviceFormatDeadlineLabel, serviceFormatPartsOnDayLabel } from '@shokujii/base/utils/serviceFormatLabels.js'
 import { getShopCoverStoragePath } from '@shokujii/common/utils/storagePaths.js'
-import { convertToTimeString, getShopOpenRangesOnDay, type ShopOpenRange } from '@shokujii/common/utils/datetime.js'
+import { convertToTimeString } from '@shokujii/common/utils/datetime.js'
 import { getOrderableEventStartRangesOnDay } from '@shokujii/common/utils/eventPickup.js'
 import type { PartnerServiceFormat, ServiceFormatType } from '@shokujii/common/schemas/PartnerServiceFormat.js'
-import type { ServiceFormatCard } from '@shokujii/common/utils/serviceFormatEvent.js'
+import { toServiceFormatHoursSource, type ServiceFormatCard } from '@shokujii/common/utils/serviceFormatEvent.js'
 
-/** 「店舗 × 業態」のカード（15 §4.3）。業態のない店舗はデリバリーのカード 1 枚 */
+/** 「店舗 × 業態」のカード（15 §4.3） */
 type EventShopCard = ServiceFormatCard<BokudeliPartnerShop, PartnerServiceFormat>
 
 const props = defineProps<{
@@ -60,43 +56,27 @@ const visibleCards = computed(() =>
 
 const isUnavailable = (card: EventShopCard): boolean => card.unavailable_reasons.length > 0
 
-const formatTimeRanges = (ranges: ShopOpenRange[]): string =>
-  ranges.map((r) => `${convertToTimeString(r.start)}〜${convertToTimeString(r.end)}`).join(' / ')
-
-/** 開催日の営業時間（例: 11:00〜14:00 / 17:00〜21:00）。定休日なら null、開始日時が未設定なら '' */
-const shopHoursOnEventDay = (shop: BokudeliPartnerShop): string | null => {
+/** 開催日の部（例: 第1部 11:00〜14:00 / 第2部 17:00〜22:00）。休みなら null、開始日時が未設定なら '' */
+const partsOnEventDay = (card: EventShopCard): string | null => {
   const start = event.value.event_start_datetime
   if (start == null || start === 0) {
     return ''
   }
-  const ranges = getShopOpenRangesOnDay(start, shop)
-  if (ranges.length === 0) {
-    return null
-  }
-  return formatTimeRanges(ranges)
+  return serviceFormatPartsOnDayLabel(card.format, start, $t)
 }
 
-/** 営業時間外の店舗で、注文できる開始時刻の範囲（例: 11:00〜14:30）。開始日時が未設定なら '' */
-const orderableStartTimes = (shop: BokudeliPartnerShop): string => {
+/** デリバリーで時間外のとき、注文できる開始時刻の範囲（例: 11:00〜14:30）。開始日時が未設定なら '' */
+const orderableStartTimes = (card: EventShopCard): string => {
   const start = event.value.event_start_datetime
   if (start == null || start === 0) {
     return ''
   }
-  return formatTimeRanges(getOrderableEventStartRangesOnDay(start, shop))
+  return getOrderableEventStartRangesOnDay(start, toServiceFormatHoursSource(card.format))
+    .map((r) => `${convertToTimeString(r.start)}〜${convertToTimeString(r.end)}`)
+    .join(' / ')
 }
 
 const formatDistance = (distance: number): string => (Math.round(distance * 10) / 10).toFixed(1)
-
-/** 業態のない店舗の注文期限（現行の店舗設定） */
-const calculateDeadlineTime = (shop: BokudeliPartnerShop): number => {
-  const startDateTime = event.value.event_start_datetime
-  const daysBefore = shop.shop_deadline_datetime.days_before
-  if (daysBefore == 0) {
-    // 締め切り日時が当日の場合、何時間前に設定する
-    return startDateTime - shop.shop_deadline_datetime.time
-  }
-  return shop.shop_deadline_datetime.time
-}
 
 const isDraft = computed(() => event.value.event_status.value === 'in_draft')
 
@@ -159,9 +139,6 @@ const isOpenDeadlineDialog = ref(false)
                   <v-chip size="small" label color="primary" variant="flat">
                     {{ $t(`service_format.types.${item.service_format}`) }}
                   </v-chip>
-                  <v-chip v-if="item.format != null" size="small" label variant="tonal">
-                    {{ item.format.name }}
-                  </v-chip>
                 </div>
                 <v-card-text class="text-left pb-3 pt-3 text-subtitle-2 shop-description text-truncate">
                   {{ convertTruncateText(item.shop.shop_description ?? '', 40) }}
@@ -171,35 +148,22 @@ const isOpenDeadlineDialog = ref(false)
                     {{ item.shop.shop_genre }}
                   </v-chip>
                 </v-card-text>
-                <template v-if="item.format != null">
-                  <v-card-text class="text-left text-subtitle-2 pb-1">
-                    【{{ $t('service_format.detail.time_range') }}】
-                    {{ serviceFormatWeekdaysLabel(item.format, $t) }}
-                    {{ serviceFormatTimeRangeLabel(item.format, $t) }}
-                  </v-card-text>
-                  <v-card-text class="text-left text-subtitle-2 pb-1">
-                    【{{ $t('order_deadline') }}】 {{ serviceFormatDeadlineLabel(item.format, $t) }}
-                  </v-card-text>
-                </template>
-                <template v-else>
-                  <v-card-text class="text-left text-subtitle-2 pb-1">
-                    【{{ $t('event_shop.shop_hours_on_event_day') }}】
-                    {{ shopHoursOnEventDay(item.shop) ?? $t('event_shop.shop_closed_day') }}
-                  </v-card-text>
-                  <v-card-text class="text-left text-subtitle-2 pb-1">
-                    【{{ $t('order_deadline') }}】 {{ $t('days_before', item.shop.shop_deadline_datetime.days_before) }}
-                    {{ convertToTimeString(calculateDeadlineTime(item.shop)) }}
-                    <v-btn
-                      color="primary"
-                      class="ma-0"
-                      :icon="mdiHelpCircleOutline"
-                      size="small"
-                      density="compact"
-                      variant="text"
-                      @click="isOpenDeadlineDialog = true"
-                    />
-                  </v-card-text>
-                </template>
+                <v-card-text class="text-left text-subtitle-2 pb-1">
+                  【{{ $t('event_shop.shop_hours_on_event_day') }}】
+                  {{ partsOnEventDay(item) ?? $t('event_shop.shop_closed_day') }}
+                </v-card-text>
+                <v-card-text class="text-left text-subtitle-2 pb-1">
+                  【{{ $t('order_deadline') }}】 {{ serviceFormatDeadlineLabel(item.format, $t) }}
+                  <v-btn
+                    color="primary"
+                    class="ma-0"
+                    :icon="mdiHelpCircleOutline"
+                    size="small"
+                    density="compact"
+                    variant="text"
+                    @click="isOpenDeadlineDialog = true"
+                  />
+                </v-card-text>
                 <v-card-text class="text-left text-subtitle-2 pb-1">
                   【{{ item.service_format === 'delivery' ? $t('event_shop.distance') : $t('shop_card.distance') }}】
                   {{ $t('event_shop.distance_value', { distance: formatDistance(item.shop.distance) }) }}
@@ -239,14 +203,26 @@ const isOpenDeadlineDialog = ref(false)
                       {{ $t(`event_shop.unavailable_reason.${reason}`) }}
                     </v-chip>
                   </div>
-                  <template v-if="item.format == null && item.unavailable_reasons.includes('SHOP_OUTSIDE_HOURS')">
-                    <div v-if="orderableStartTimes(item.shop) !== ''" class="event-shop-card__orderable-time mt-2">
-                      {{ $t('event_shop.orderable_start_times', { times: orderableStartTimes(item.shop) }) }}
+                  <template
+                    v-if="
+                      item.service_format === 'delivery' && item.unavailable_reasons.includes('FORMAT_OUTSIDE_HOURS')
+                    "
+                  >
+                    <div v-if="orderableStartTimes(item) !== ''" class="event-shop-card__orderable-time mt-2">
+                      {{ $t('event_shop.orderable_start_times', { times: orderableStartTimes(item) }) }}
                     </div>
                     <div class="text-caption text-medium-emphasis mt-1">
                       {{ $t('event_shop.unavailable_pickup_window_hint') }}
                     </div>
                   </template>
+                  <div
+                    v-else-if="
+                      item.service_format === 'eatin' && item.unavailable_reasons.includes('FORMAT_OUTSIDE_HOURS')
+                    "
+                    class="text-caption text-medium-emphasis mt-2"
+                  >
+                    {{ $t('event_shop.unavailable_eatin_hint') }}
+                  </div>
                 </div>
                 <v-spacer />
                 <div class="d-flex justify-center align-center flex-wrap">

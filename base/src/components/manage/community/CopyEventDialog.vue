@@ -10,13 +10,13 @@ import {
   getEventDateTimeRangeDurationMs,
   getStartOfDay,
   getWeekNumberInMonthFromMillis,
-  isInShopTime,
   parseDatetimeStrings,
 } from '@shokujii/common/utils/datetime.js'
 import { getReservationLeadTimeMinMillis } from '@shokujii/common/utils/reservationLeadTime.js'
 import {
   getCopiedServiceFormatEventTimes,
   isEventInServiceFormatTime,
+  resolveEventServiceFormatId,
 } from '@shokujii/common/utils/serviceFormatEvent.js'
 import { eventCopy } from '@shokujii/base/apis/eventCopy.js'
 import { eventCopyRepeat } from '@shokujii/base/apis/eventCopyRepeat.js'
@@ -150,10 +150,10 @@ const selectedShop = computed<BokudeliPartnerShop | null | undefined>(() => {
 type IsCopyTimeOpen = (startMillis: number) => boolean
 
 /**
- * コピー先の開始時刻が店舗（業態があれば業態）の時間に合うかの判定。
+ * コピー先の開始時刻が業態の時間に合うかの判定（15 §4.9）。
  * undefined = 読み込み中、null = 店舗が見つからない（日付を絞らない）。
- * 業態のあるイベントは業態の曜日・時間帯（テイクアウトは受取時刻）で見る。
- * 業態が削除済みなら絞らない（コピー後に店舗を選び直す。15 §4.9）
+ * 業態の曜日・部の時間（テイクアウトは受取時刻）で見る。業態のない既存イベントはデリバリー。
+ * 業態が無い・受け付けていないときは絞らない（コピー後に店舗を選び直す）
  */
 const isCopyTimeOpen = computed<IsCopyTimeOpen | null | undefined>(() => {
   const shop = selectedShop.value
@@ -164,18 +164,15 @@ const isCopyTimeOpen = computed<IsCopyTimeOpen | null | undefined>(() => {
   if (shop == null) {
     return shop
   }
-  const serviceFormatId = event.service_format_id
-  if (serviceFormatId == null) {
-    return (ms: number) => isInShopTime(ms, shop)
-  }
   const formatsByShop = usePartnerStore(event.partner_id).serviceFormatsByShop
   if (formatsByShop == null) {
     return undefined
   }
-  const format = formatsByShop.get(shop.shop_id)?.find((f) => f.id === serviceFormatId)
-  return format == null
+  const serviceFormatId = resolveEventServiceFormatId(event)
+  const format = formatsByShop.get(shop.shop_id)?.find((f) => f.service_format_id === serviceFormatId)
+  return format == null || !format.is_accepting
     ? () => true
-    : (ms: number) => isEventInServiceFormatTime(format, getCopiedServiceFormatEventTimes(format, event, ms))
+    : (ms: number) => isEventInServiceFormatTime(format, getCopiedServiceFormatEventTimes(serviceFormatId, event, ms))
 })
 
 const INITIAL_CANDIDATE_DAYS_AHEAD = 14

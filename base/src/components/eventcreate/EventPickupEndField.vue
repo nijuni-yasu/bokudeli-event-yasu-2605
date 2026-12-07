@@ -6,25 +6,21 @@ import { type BokudeliEvent } from '@shokujii/base/stores/event.js'
 import { type BokudeliPartnerShop } from '@shokujii/base/stores/partner.js'
 import { convertToDuration, convertToTimeString } from '@shokujii/common/utils/datetime.js'
 import { PICKUP_WINDOW_MILLIS } from '@shokujii/common/constants/eventPickup.js'
-import {
-  getEventPickupEndDatetime,
-  getEventPickupEndOptions,
-  isEventPickupEndSpecified,
-} from '@shokujii/common/utils/eventPickup.js'
+import { getEventPickupEndDatetime, isEventPickupEndSpecified } from '@shokujii/common/utils/eventPickup.js'
 import type { PartnerServiceFormat } from '@shokujii/common/schemas/PartnerServiceFormat.js'
 import { getServiceFormatPickupEndOptions } from '@shokujii/common/utils/serviceFormatEvent.js'
 
 /**
  * 受取時刻（受取枠の終わり）の指定欄（#1427）。
  * 下書きのあいだだけ選べる。お店の承認後（予約申請後）は表示のみ。
- * 業態のある店舗は業態の時間帯から選ぶ。テイクアウトは「お店での受け取り時刻」（15 §4.5）。イートインでは使わない
+ * 業態の営業時間から選ぶ。テイクアウトは「お店での受け取り時刻」（15 §4.5）。イートインでは使わない
  */
 const event = defineModel<BokudeliEvent>({ required: true })
 const shop = defineModel<BokudeliPartnerShop | null>('shop', { required: true })
 
 const props = withDefaults(defineProps<{ serviceFormat?: PartnerServiceFormat | null }>(), { serviceFormat: null })
 
-const isTakeout = computed(() => props.serviceFormat?.service_format === 'takeout')
+const isTakeout = computed(() => props.serviceFormat?.service_format_id === 'takeout')
 
 const { t: $t } = useI18n()
 
@@ -44,12 +40,8 @@ const items = computed<PickupItem[]>(() => {
     event_deadline_datetime: event.value.event_deadline_datetime,
   }
   const format = props.serviceFormat
-  const options =
-    shop.value == null
-      ? []
-      : format != null
-        ? getServiceFormatPickupEndOptions(rangeSource, format)
-        : getEventPickupEndOptions(rangeSource, shop.value)
+  // 業態の読み込み中・店舗の未選択は、開始時刻（初期値）と現在の指定だけを出す
+  const options = shop.value == null || format == null ? [] : getServiceFormatPickupEndOptions(rangeSource, format)
   // テイクアウトは開始時刻が業態の時間帯の外になりうるため、選べる時刻だけを出す
   const values = options.includes(start) || isTakeout.value ? options : [start, ...options].sort((a, b) => a - b)
   const current = pickupEnd.value

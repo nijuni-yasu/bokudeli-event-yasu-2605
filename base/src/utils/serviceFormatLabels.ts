@@ -1,44 +1,46 @@
-import type { PartnerServiceFormat, ServiceFormatType } from '@shokujii/common/schemas/PartnerServiceFormat.js'
+import type { PartnerServiceFormat } from '@shokujii/common/schemas/PartnerServiceFormat.js'
+import { convertToTimeString } from '@shokujii/common/utils/datetime.js'
+import { getShopDeadlineRule, getShopWeeklyHours } from '@shokujii/common/utils/shopProfile.js'
+import { getServiceFormatPartsOnDay } from '@shokujii/common/utils/serviceFormatEvent.js'
 
 type TranslateFn = (key: string, params?: unknown[]) => string
 
-/** 業態の曜日（例: 月・火・水） */
-export const serviceFormatWeekdaysLabel = (format: Pick<PartnerServiceFormat, 'weekdays'>, t: TranslateFn): string =>
-  format.weekdays.map((day) => t(`day_of_week_short[${day}]`)).join('・')
-
-/** 業態の時間帯（例: 11:00〜14:00） */
-export const serviceFormatTimeRangeLabel = (
-  format: Pick<PartnerServiceFormat, 'time_start' | 'time_end'>,
+/** 開催日の部（例: 第1部 11:00〜14:00 / 第2部 17:00〜22:00）。営業しない曜日は null */
+export const serviceFormatPartsOnDayLabel = (
+  format: Pick<PartnerServiceFormat, 'hours'>,
+  eventStartMillis: number,
   t: TranslateFn,
-): string => t('service_format.time_range', [format.time_start, format.time_end])
+): string | null => {
+  const parts = getServiceFormatPartsOnDay(format, eventStartMillis)
+  if (parts.length === 0) {
+    return null
+  }
+  return parts
+    .map((part, index) =>
+      t('service_format.part_range', [
+        t(`service_format.parts[${index}]`),
+        convertToTimeString(part.start),
+        convertToTimeString(part.end),
+      ]),
+    )
+    .join(' / ')
+}
 
-/** 業態の注文期限（例: 1日前 23:45 締切、受け取りの 60 分前締切）。15 §4.3.3 */
+/** 業態の注文期限（例: 1日前 23:45 締切、当日 開始の 3 時間前締切）。当日の解釈は店舗の注文期限と同じ */
 export const serviceFormatDeadlineLabel = (
-  format: Pick<PartnerServiceFormat, 'service_format' | 'order_deadline'>,
+  format: Pick<PartnerServiceFormat, 'order_deadline'>,
   t: TranslateFn,
 ): string => {
-  const deadline = format.order_deadline
-  if (deadline.kind === 'days_before') {
-    return deadline.days_before === 0
-      ? t('service_format.deadline_same_day', [deadline.time])
-      : t('service_format.deadline_days_before', [deadline.days_before, deadline.time])
+  const rule = getShopDeadlineRule({ shop_deadline_datetime: format.order_deadline })
+  if (rule.kind === 'days_before') {
+    return t('service_format.deadline_days_before', [rule.days, rule.time])
   }
-  return format.service_format === 'takeout'
-    ? t('service_format.deadline_minutes_before_pickup', [deadline.minutes_before])
-    : t('service_format.deadline_minutes_before_start', [deadline.minutes_before])
+  return rule.minutes === 0
+    ? t('service_format.deadline_same_day_hours', [rule.hours])
+    : t('service_format.deadline_same_day', [rule.hours, rule.minutes])
 }
 
-/**
- * イベントの業態の種別（運営画面の表示用。15 §5.4）。
- * 業態のないイベントはデリバリー。業態の読み込み中・業態が見つからない（削除済み）ときは null
- */
-export const resolveEventServiceFormatType = (
-  event: { shop_id: string; service_format_id?: string },
-  formatsByShopId: ReadonlyMap<string, readonly PartnerServiceFormat[]> | null,
-): ServiceFormatType | null => {
-  const formatId = event.service_format_id
-  if (formatId == null) {
-    return 'delivery'
-  }
-  return formatsByShopId?.get(event.shop_id)?.find((format) => format.id === formatId)?.service_format ?? null
-}
+/** 曜日ごとの営業時間（月曜はじまり。営業しない曜日は ranges が空） */
+export const serviceFormatWeeklyHours = (
+  format: Pick<PartnerServiceFormat, 'hours'>,
+): ReturnType<typeof getShopWeeklyHours> => getShopWeeklyHours({ shop_time: format.hours })

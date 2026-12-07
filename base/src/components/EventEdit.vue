@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, shallowRef, reactive, computed, watch, nextTick, onMounted, onUnmounted, toRaw } from 'vue'
 import { DateTime } from 'luxon'
-import { isPickupWindowInShopTime } from '@shokujii/common/utils/eventPickup.js'
 import {
   validateReservationRequest,
   type ReservationRequestReasonCode,
@@ -44,10 +43,12 @@ import {
   type ServiceFormatType,
 } from '@shokujii/common/schemas/PartnerServiceFormat.js'
 import {
+  getSelectableMenuListIds,
   getServiceFormatCards,
   isEventInServiceFormatTime,
   isServiceFormatOpenOnDay,
-  updateEventDeadlineFromShopOrFormat,
+  resolveEventServiceFormatId,
+  updateEventDeadlineFromServiceFormat,
   type ServiceFormatCard,
 } from '@shokujii/common/utils/serviceFormatEvent.js'
 import { pickMenusInMenuList } from '@shokujii/common/utils/menuList.js'
@@ -67,7 +68,6 @@ import {
   applyMinimumParticipantsForEventSave,
   MinimumParticipantsSaveError,
 } from '@shokujii/common/utils/minimumParticipants.js'
-import { isPartnerShopIdDeliverableAt } from '@shokujii/common/utils/partnerShopDeliverable.js'
 import { isAddressBaseValidForPostalcode } from '@shokujii/base/utils/isAddressBaseValidForPostalcode'
 import { useValidators } from '@shokujii/base/composable/validators'
 import ConfirmDialog from '@shokujii/base/components/ConfirmDialog.vue'
@@ -288,26 +288,29 @@ const formatCards = computed<EventShopCard[] | undefined>(() => {
   }
   return getServiceFormatCards(
     { longitude: selectedLocation.longitude, latitude: selectedLocation.latitude },
-    event.value?.event_start_datetime,
+    event.value ?? null,
     partnerShopListStore.shops ?? [],
     formatsByShopId,
   )
 })
 
-/** 店舗の業態（業態の読み込み中は null。業態のない店舗は空配列） */
+/** 店舗の業態（業態の読み込み中は null。業態を設定していない店舗は空配列） */
 const formatsOfShop = (shopId: string): PartnerServiceFormat[] | null => {
   const formatsByShopId = serviceFormatListStore.formatsByShopId
   return formatsByShopId == null ? null : (formatsByShopId.get(shopId) ?? [])
 }
 
-/** 選択中の業態。業態のない店舗のイベント・業態の読み込み中・削除済みは null */
+/**
+ * 選択中の業態。店舗の未選択・業態の読み込み中・店舗に業態が無いときは null。
+ * 業態のない既存の下書きはデリバリー（15 §4.8）
+ */
 const selectedFormat = computed<PartnerServiceFormat | null>(() => {
   const e = event.value
-  const formatId = e?.service_format_id
-  if (e == null || formatId == null || e.shop_id === '') {
+  if (e == null || e.shop_id === '') {
     return null
   }
-  return formatsOfShop(e.shop_id)?.find((format) => format.id === formatId) ?? null
+  const type = resolveEventServiceFormatId(e)
+  return formatsOfShop(e.shop_id)?.find((format) => format.service_format_id === type) ?? null
 })
 
 /** 選択中のカード（店舗と業態が一致するもの） */
@@ -316,10 +319,8 @@ const selectedCard = computed<EventShopCard | null>(() => {
   if (e == null || e.shop_id === '') {
     return null
   }
-  const formatId = e.service_format_id ?? null
-  return (
-    formatCards.value?.find((card) => card.shop.shop_id === e.shop_id && (card.format?.id ?? null) === formatId) ?? null
-  )
+  const type = resolveEventServiceFormatId(e)
+  return formatCards.value?.find((card) => card.shop.shop_id === e.shop_id && card.service_format === type) ?? null
 })
 
 /** 選択中の店舗（選べるカードのみ。選べないカードは選択済みでも null） */
@@ -342,9 +343,9 @@ const handleStep2Next = () => {
     return
   }
   const ev = event.value
-  const shop = selectedShop.value
-  if (ev != null && ev.event_status.value === 'in_draft') {
-    updateEventDeadlineFromShopOrFormat(ev, shop, selectedFormat.value)
+  const format = selectedFormat.value
+  if (ev != null && ev.event_status.value === 'in_draft' && format != null) {
+    updateEventDeadlineFromServiceFormat(ev, format)
   }
   stepper.value++
 }
@@ -402,7 +403,7 @@ watch(
   (newVal) => {
     if (newVal !== 5 || event.value == null || event.value.organizer_memo !== '') return
     // 定型文はデリバリーだけ。テイクアウト・イートインは初期値なし（15 §4.5）
-    if (selectedFormat.value != null && selectedFormat.value.service_format !== 'delivery') return
+    if (event.value.shop_id !== '' && resolveEventServiceFormatId(event.value) !== 'delivery') return
     const address = [event.value.event_address_base, event.value.event_address_detail].filter(Boolean).join(' ')
     if (address) {
       event.value.organizer_memo = $t('event_edit.organizer_memo_default', { address })
@@ -494,23 +495,28 @@ watch([stepper, formatCards], async ([step, cards]) => {
 })
 
 /**
- * ステップ 3 のメニューリストのタブ（業態の menu_list_ids の順。削除されたリストは出さない。15 §4.4）。
- * 業態のない店舗は空配列、読み込み中は null
+ * ステップ 3 のメニューリストのタブ（15 §4.4）。削除されたリストは出さない。
+ * デリバリー・テイクアウトは業態のリスト 1 つ（主催者は選ばない）、イートインは開始時刻の部のリスト。
+ * 店舗の未選択・業態が無いときは空配列、読み込み中は null
  */
 const menuListTabs = computed(() => {
+  const e = event.value
   const format = selectedFormat.value
-  const partnerId = event.value?.partner_id
-  if (format == null || partnerId == null || partnerId === '') {
+  const partnerId = e?.partner_id
+  if (e == null || format == null || partnerId == null || partnerId === '') {
     return []
   }
   const menuLists = usePartnerStore(partnerId).menuLists
   if (menuLists == null) {
     return null
   }
-  return format.menu_list_ids.flatMap((id) => menuLists.find((list) => list.menu_list_id === id) ?? [])
+  return getSelectableMenuListIds(format, e).flatMap((id) => menuLists.find((list) => list.menu_list_id === id) ?? [])
 })
 
-/** 下書きで、選んだリストが業態に無い（未選択・削除・業態から外れた）ときは先頭のタブを選ぶ */
+/**
+ * 下書きで、選んだリストが選べるリストに無い（未選択・削除・業態のリストが変わった）ときは先頭のタブを選ぶ。
+ * デリバリー・テイクアウトは業態のリストが変わればそれに合わせる
+ */
 watch(menuListTabs, (tabs) => {
   const e = event.value
   const first = tabs?.[0]
@@ -548,8 +554,8 @@ const partnerMenus = computed<BokudeliPartnerMenu[] | null>(() => {
   }
   const menuListId = e.menu_list_id
   if (menuListId == null) {
-    // 業態を選んだのにリストが未選択のあいだは、先頭のタブが選ばれるのを待つ
-    return e.service_format_id == null ? menus : null
+    // 下書きはリストが選ばれる（先頭のタブ）のを待つ。リストの無い申請済みの既存イベントは全メニュー
+    return e.event_status.value === 'in_draft' ? null : menus
   }
   const menuLists = partnerStore.menuLists
   if (menuLists == null) {
@@ -641,11 +647,9 @@ const restoreAddressFromEatin = (e: BokudeliEvent): void => {
 }
 
 /**
- * 下書き時に店舗・業態・メニュー選択を外し、締切を開始日時に揃える（店舗再選択後に updateEventDeadlineFromShopOrFormat で上書き）
+ * 下書き時に店舗・業態・メニュー選択を外し、締切を開始日時に揃える（店舗再選択後に updateEventDeadlineFromServiceFormat で上書き）
  */
-const clearShopSelectionForDraft = (
-  reason: 'postal' | 'incompatible_datetime' | 'service_format_datetime' | 'service_format_missing',
-): void => {
+const clearShopSelectionForDraft = (reason: 'postal' | 'service_format_datetime' | 'service_format_missing'): void => {
   const e = event.value
   if (e == null || e.event_status?.value !== 'in_draft') {
     return
@@ -653,7 +657,7 @@ const clearShopSelectionForDraft = (
   if (e.shop_id === '') {
     return
   }
-  if (selectedFormat.value?.service_format === 'eatin') {
+  if (e.service_format_id === 'eatin') {
     restoreAddressFromEatin(e)
   }
   e.shop_id = ''
@@ -669,7 +673,6 @@ const clearShopSelectionForDraft = (
   }
   const messageKeys = {
     postal: 'event_edit.shop_cleared_postal_changed',
-    incompatible_datetime: 'event_edit.shop_cleared_incompatible_datetime',
     service_format_datetime: 'event_edit.shop_cleared_service_format_datetime',
     service_format_missing: 'event_edit.shop_cleared_service_format_missing',
   } as const satisfies Record<typeof reason, string>
@@ -686,9 +689,9 @@ const selectServiceFormatCard = (card: EventShopCard): void => {
   if (e == null || e.event_status.value !== 'in_draft' || card.unavailable_reasons.length > 0) {
     return
   }
-  const formatId = card.format?.id
+  const formatId = card.service_format
   if (e.shop_id !== card.shop.shop_id || e.service_format_id !== formatId) {
-    if (selectedFormat.value?.service_format === 'eatin' && card.service_format !== 'eatin') {
+    if (e.service_format_id === 'eatin' && formatId !== 'eatin') {
       restoreAddressFromEatin(e)
     }
     e.menu_list_id = undefined
@@ -704,7 +707,7 @@ const selectServiceFormatCard = (card: EventShopCard): void => {
       e.event_place = card.shop.shop_name ?? ''
     }
   }
-  updateEventDeadlineFromShopOrFormat(e, card.shop, card.format)
+  updateEventDeadlineFromServiceFormat(e, card.format)
   stepper.value++
 }
 
@@ -723,7 +726,7 @@ const applyEatinShopAddress = (e: BokudeliEvent, shop: BokudeliPartnerShop): voi
 /** 下書きのイートインで、郵便番号からの住所の自動入力などで住所が店舗と食い違ったら店舗の住所に戻す */
 watch(
   () => ({
-    isEatin: selectedFormat.value?.service_format === 'eatin',
+    isEatin: event.value?.service_format_id === 'eatin',
     shop: resolvedShopFromMaster.value,
     base: event.value?.event_address_base,
     detail: event.value?.event_address_detail,
@@ -757,62 +760,27 @@ watch(
   },
 )
 
-watch(
-  () => ({
-    start: event.value?.event_start_datetime,
-    shopId: event.value?.shop_id ?? '',
-    shop: resolvedShopFromMaster.value,
-    listLen: partnerShopListStore.shops?.length ?? 0,
-  }),
-  ({ start, shopId, shop }) => {
-    const e = event.value
-    if (e == null || shopId === '') {
-      return
-    }
-    if (e.event_status?.value !== 'in_draft') {
-      return
-    }
-    if (start == null || start === 0) {
-      return
-    }
-    if (shop == null) {
-      return
-    }
-    // 業態のある店舗は営業時間ではなく業態で判定する（下の watch）。業態の読み込み前は判定しない
-    const formats = formatsOfShop(shopId)
-    if (formats == null || formats.length > 0) {
-      return
-    }
-    if (isPickupWindowInShopTime(start, shop)) {
-      return
-    }
-    clearShopSelectionForDraft('incompatible_datetime')
-  },
-)
-
 /**
- * 下書きで、業態のある店舗の選択を確かめる（15 §4.3.4・§4.9）。
- * - 業態が見つからない（削除済み・コピーで外れた・業態のない店舗に業態ができた）ときは店舗の選択を外す
- * - 開催日が業態の曜日でない、またはデリバリー・イートインで開始時刻が業態の時間帯に入らないときも外す
- *   （テイクアウトの時間帯は受取時刻で判定するため、予約申請時に検査する）
+ * 下書きで、店舗と業態の選択を確かめる（15 §4.3.4・§4.9）。業態のない既存の下書きはデリバリー。
+ * - 業態が見つからない・受け付けていないときは店舗の選択を外す
+ * - 開催日が業態の営業する曜日でない、またはデリバリー・イートインで開催日時が業態の時間に合わないときも外す
+ *   （テイクアウトは受取時刻で判定するため、予約申請時に検査する）
  */
 watch(
   () => ({
     start: event.value?.event_start_datetime,
+    end: event.value?.event_end_datetime,
     shopId: event.value?.shop_id ?? '',
-    formatId: event.value?.service_format_id,
+    type: event.value == null ? null : resolveEventServiceFormatId(event.value),
     formats: formatsOfShop(event.value?.shop_id ?? ''),
   }),
-  ({ start, shopId, formatId, formats }) => {
+  ({ start, end, shopId, type, formats }) => {
     const e = event.value
     if (e == null || shopId === '' || e.event_status.value !== 'in_draft' || formats == null) {
       return
     }
-    if (formats.length === 0 && formatId == null) {
-      return
-    }
-    const format = formats.find((f) => f.id === formatId)
-    if (format == null) {
+    const format = formats.find((f) => f.service_format_id === type)
+    if (format == null || !format.is_accepting) {
       clearShopSelectionForDraft('service_format_missing')
       return
     }
@@ -821,7 +789,8 @@ watch(
     }
     if (
       !isServiceFormatOpenOnDay(format, start) ||
-      (format.service_format !== 'takeout' && !isEventInServiceFormatTime(format, { event_start_datetime: start }))
+      (type !== 'takeout' &&
+        !isEventInServiceFormatTime(format, { event_start_datetime: start, event_end_datetime: end }))
     ) {
       clearShopSelectionForDraft('service_format_datetime')
     }
@@ -865,10 +834,10 @@ watch(
     e.event_pickup_end_datetime = undefined
     if (deadlineCleared) {
       e.event_organizer_deadline_datetime = undefined
-      // 実際の期限をお店（業態）の設定から出した期限に戻す。お店を外した場合は店舗選択のときに計算し直す
-      const shop = resolvedShopFromMaster.value
-      if (shop != null) {
-        updateEventDeadlineFromShopOrFormat(e, shop, selectedFormat.value)
+      // 実際の期限を業態の設定から出した期限に戻す。お店を外した場合は店舗選択のときに計算し直す
+      const format = selectedFormat.value
+      if (format != null) {
+        updateEventDeadlineFromServiceFormat(e, format)
       }
     }
     const messageKey =
@@ -878,20 +847,6 @@ watch(
           ? 'event_edit.pickup_end_cleared'
           : 'event_edit.organizer_deadline_cleared'
     showNotification($t(messageKey), 'warning')
-  },
-)
-
-/** テイクアウトは受取時刻から期限を出すため、下書きで受取時刻を変えたら期限を出し直す（15 §4.6） */
-watch(
-  () => event.value?.event_pickup_end_datetime,
-  () => {
-    const e = event.value
-    const shop = resolvedShopFromMaster.value
-    const format = selectedFormat.value
-    if (e == null || e.event_status.value !== 'in_draft' || shop == null || format?.service_format !== 'takeout') {
-      return
-    }
-    updateEventDeadlineFromShopOrFormat(e, shop, format)
   },
 )
 
@@ -1179,14 +1134,8 @@ const assertCurrentShopDeliverable = (forReserve: boolean): boolean => {
     }
     return false
   }
-  const loc = location.value
-  const pos = loc != null ? { longitude: loc.longitude, latitude: loc.latitude } : null
-  // 業態のある店舗は、選んだカードが選べるか（業態の曜日・時間帯、デリバリーは配達範囲）で判定する
-  const deliverable =
-    formats.length > 0
-      ? selectedShop.value != null
-      : isPartnerShopIdDeliverableAt(e.shop_id, pos, e.event_start_datetime, partnerShopListStore.shops ?? [])
-  if (!deliverable) {
+  // 選んだカードが選べるか（業態が受け付けている・曜日と時間、デリバリーは配達範囲）で判定する
+  if (selectedShop.value == null) {
     const msg = $t('event_edit.shop_not_deliverable_before_save')
     if (forReserve) {
       showAlertDialog(msg)
@@ -1206,10 +1155,15 @@ const createEventDraft = async (): Promise<BokudeliEvent | null> => {
   if (!assertCurrentShopDeliverable(false)) {
     return null
   }
-  const shop = selectedShop.value
-  // 注文期限は下書きのあいだだけお店（業態）の設定から計算し直す。承認後は承認時の期限で固定する（#1797）
-  if (shop != null && event.value.shop_id !== '' && event.value.event_status.value === 'in_draft') {
-    updateEventDeadlineFromShopOrFormat(event.value, shop, selectedFormat.value)
+  const format = selectedFormat.value
+  // 注文期限は下書きのあいだだけ業態の設定から計算し直す。承認後は承認時の期限で固定する（#1797）
+  if (
+    selectedShop.value != null &&
+    format != null &&
+    event.value.shop_id !== '' &&
+    event.value.event_status.value === 'in_draft'
+  ) {
+    updateEventDeadlineFromServiceFormat(event.value, format)
   }
   const handleUserId = currentUserStore.firebaseUser?.uid ?? ''
   event.value.community_id = communityId
@@ -1261,10 +1215,15 @@ const updateEventDraft = async (): Promise<BokudeliEvent | null> => {
       return null
     }
   }
-  const shop = selectedShop.value
-  // 注文期限は下書きのあいだだけお店（業態）の設定から計算し直す。承認後は承認時の期限で固定する（#1797）
-  if (shop != null && event.value.shop_id !== '' && event.value.event_status.value === 'in_draft') {
-    updateEventDeadlineFromShopOrFormat(event.value, shop, selectedFormat.value)
+  const format = selectedFormat.value
+  // 注文期限は下書きのあいだだけ業態の設定から計算し直す。承認後は承認時の期限で固定する（#1797）
+  if (
+    selectedShop.value != null &&
+    format != null &&
+    event.value.shop_id !== '' &&
+    event.value.event_status.value === 'in_draft'
+  ) {
+    updateEventDeadlineFromServiceFormat(event.value, format)
   }
   const handleUserId = currentUserStore.firebaseUser?.uid ?? ''
   event.value.updated_by = handleUserId
@@ -1776,7 +1735,7 @@ const stepperItems = computed(() => [
               <v-card flat class="mt-3">
                 <v-card-title class="pt-10 px-5">{{ $t('event_basic_info.place') }}</v-card-title>
                 <v-card-text class="pt-5">
-                  <event-venue-fields v-model="event" :address-locked="selectedFormat?.service_format === 'eatin'" />
+                  <event-venue-fields v-model="event" :address-locked="event.service_format_id === 'eatin'" />
                 </v-card-text>
               </v-card>
               <event-detail-card

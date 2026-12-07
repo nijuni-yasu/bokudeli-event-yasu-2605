@@ -383,13 +383,11 @@ export default {
     saved: '保存しました',
     step_nav_aria_label: 'ステップナビゲーション',
     organizer_memo_default: '{address} に到着しましたらお電話ください。お迎えにあがります。よろしくお願いいたします。',
-    shop_cleared_incompatible_datetime:
-      '受取時間帯（開始時刻の30分前〜開始時刻）が選択中の店舗の営業時間外になったため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     shop_cleared_postal_changed: '郵便番号を変更したため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     shop_cleared_service_format_datetime:
-      '開催日時が選択中の業態の曜日・時間帯に合わなくなったため、店舗選択を解除しました。店舗選択画面で選び直してください。',
+      '開催日時が、選んだ提供方法の営業曜日・時間に合わなくなったため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     shop_cleared_service_format_missing:
-      '選択していた業態が見つからないため、店舗選択を解除しました。店舗選択画面で選び直してください。',
+      '選んだ提供方法をお店が受け付けなくなったため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     organizer_deadline_cleared:
       '開催日時またはお店を変更したため、指定していた注文期限を取り消しました。「店舗への連絡事項」で注文期限を指定し直してください。',
     pickup_end_and_deadline_cleared:
@@ -475,13 +473,12 @@ export default {
     unavailable_title: 'このイベントでは注文できません',
     unavailable_reason: {
       SHOP_NOT_IN_DELIVERY_AREA: '配達エリア外',
-      SHOP_CLOSED_DAY: '開催日が定休日',
-      SHOP_OUTSIDE_HOURS: '受取時間帯が営業時間外',
       FORMAT_CLOSED_DAY: 'この曜日は受け付けていません',
       FORMAT_OUTSIDE_HOURS: 'この時間帯は受け付けていません',
     },
     orderable_start_times: '注文できる開始時刻：{times}',
     unavailable_pickup_window_hint: '受取時間帯（開始時刻の30分前〜開始時刻）が営業時間に重なれば注文できます',
+    unavailable_eatin_hint: '開始から終了までが、第1部か第2部のどちらかに収まれば注文できます',
   },
   service_format: {
     types: {
@@ -496,18 +493,18 @@ export default {
       eatin: '店内で食事（{0}）',
     },
     filter_label: '提供のしかた',
-    time_range: '{0}〜{1}',
-    deadline_same_day: '当日 {0} 締切',
+    parts: ['第1部', '第2部'],
+    /** {0} 部の名前、{1} 開始、{2} 終了 */
+    part_range: '{0} {1}〜{2}',
+    deadline_same_day: '当日 開始の {0} 時間 {1} 分前締切',
+    deadline_same_day_hours: '当日 開始の {0} 時間前締切',
     deadline_days_before: '{0}日前 {1} 締切',
-    deadline_minutes_before_pickup: '受け取りの {0} 分前締切',
-    deadline_minutes_before_start: '開始の {0} 分前締切',
     max_quantity: '1 回の注文は {0} 個まで',
     no_max_quantity: '上限なし',
     range_min_orders: '{0}km まで {1} 個以上',
     detail: {
-      name: '名前',
-      weekdays: '曜日',
-      time_range: '時間帯',
+      hours: '営業時間',
+      closed_day: '休み',
       deadline: '注文期限',
       max_quantity: '1 注文の上限',
       menu_lists: 'メニューリスト',
@@ -915,14 +912,10 @@ export default {
     shop_not_found: '選択中の店舗が見つかりません。店舗を選び直してください。',
     shop_not_approved: '未承認のため予約申請できません',
     shop_closed: '閉店のため予約申請できません',
-    shop_not_open:
-      '選択中の店舗の営業時間外です。受取時間帯（開始時刻の30分前〜開始時刻）が営業時間にかかるよう、開催開始日時を設定してください。',
     shop_not_in_delivery_area: '選択中の店舗は開催地への配達対象外です。別の店舗を選び直してください。',
-    service_format_required:
-      'お店の提供方法（デリバリー・テイクアウト・イートイン）が選ばれていません。店舗を選び直してください。',
     service_format_not_found: '選んだ提供方法はお店で受け付けなくなりました。店舗を選び直してください。',
     service_format_not_open:
-      '開催日時が、選んだ提供方法の曜日・時間帯に合っていません。テイクアウトは受け取り時刻で判定します。日時か店舗を選び直してください。',
+      '開催日時が、選んだ提供方法の営業曜日・時間に合っていません。デリバリーは受け取り時間帯（開始の30分前〜開始）、テイクアウトは受け取り時刻、店内で食事は開始から終了までで判定します。日時か店舗を選び直してください。',
     menu_list_not_in_service_format:
       'メニューリストが選ばれていないか、お店で使えなくなりました。メニューを選び直してください。',
     organizer_deadline_out_of_range:

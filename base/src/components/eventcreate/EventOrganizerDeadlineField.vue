@@ -17,7 +17,7 @@ import {
   resolveEventDeadlineMillis,
 } from '@shokujii/common/utils/eventShopDeadline.js'
 import type { PartnerServiceFormat } from '@shokujii/common/schemas/PartnerServiceFormat.js'
-import { computeEventBaseDeadlineMillis } from '@shokujii/common/utils/serviceFormatEvent.js'
+import { computeServiceFormatDeadlineMillis } from '@shokujii/common/utils/serviceFormatEvent.js'
 
 /**
  * 注文期限の指定欄（#1797）。
@@ -26,7 +26,7 @@ import { computeEventBaseDeadlineMillis } from '@shokujii/common/utils/serviceFo
 const event = defineModel<BokudeliEvent>({ required: true })
 const shop = defineModel<BokudeliPartnerShop | null>('shop', { required: true })
 
-/** 業態のある店舗は業態の設定から期限を出す（15 §4.6） */
+/** 期限は業態の設定から出す（15 §4.6）。読み込み中・未選択は null */
 const props = withDefaults(defineProps<{ serviceFormat?: PartnerServiceFormat | null }>(), { serviceFormat: null })
 
 const { t: $t } = useI18n()
@@ -36,10 +36,11 @@ const SHOP_DEADLINE_VALUE = 'shop'
 
 const isDraft = computed(() => event.value.event_status.value === 'in_draft')
 
-/** お店（業態があれば業態）の設定から出した期限。お店の情報が無いときは保存済みの値を使う */
+/** 業態の設定から出した期限。業態が無いときは保存済みの値を使う */
 const shopDeadline = computed<number>(() => {
-  const s = shop.value
-  const computedDeadline = s != null ? computeEventBaseDeadlineMillis(event.value, s, props.serviceFormat) : null
+  const format = props.serviceFormat
+  const computedDeadline =
+    format != null && shop.value != null ? computeServiceFormatDeadlineMillis(format, event.value) : null
   return computedDeadline ?? event.value.event_shop_deadline_datetime ?? event.value.event_deadline_datetime
 })
 

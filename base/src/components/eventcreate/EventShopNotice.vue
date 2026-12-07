@@ -11,6 +11,7 @@ import { convertToDuration, convertToDatetimeWeekdayShort } from '@shokujii/comm
 import { computeMinimumParticipantsJudgmentDatetime } from '@shokujii/common/utils/minimumParticipants.js'
 import { type BokudeliPartnerShop } from '@shokujii/base/stores/partner.js'
 import type { PartnerServiceFormat, ServiceFormatType } from '@shokujii/common/schemas/PartnerServiceFormat.js'
+import { resolveEventServiceFormatId } from '@shokujii/common/utils/serviceFormatEvent.js'
 
 const emit = defineEmits<{
   sendReserveMail: []
@@ -19,10 +20,11 @@ const emit = defineEmits<{
 const event = defineModel<BokudeliEvent>({ required: true })
 const shop = defineModel<BokudeliPartnerShop | null>('shop', { required: true })
 
-/** 選択中の業態。業態のない店舗は null（デリバリーとして現行の表示） */
-const props = withDefaults(defineProps<{ serviceFormat?: PartnerServiceFormat | null }>(), { serviceFormat: null })
+/** 選択中の業態。読み込み中・未選択は null */
+withDefaults(defineProps<{ serviceFormat?: PartnerServiceFormat | null }>(), { serviceFormat: null })
 
-const formatType = computed<ServiceFormatType>(() => props.serviceFormat?.service_format ?? 'delivery')
+/** 業態の種類。業態のない既存イベントはデリバリー */
+const formatType = computed<ServiceFormatType>(() => resolveEventServiceFormatId(event.value))
 
 /** 業態ごとのメモ欄のラベル・例文と電話番号のヒント（15 §4.5） */
 const FORMAT_TEXT_KEYS: Record<ServiceFormatType, { memo: string; memoPlaceholder: string; phoneHint: string }> = {
