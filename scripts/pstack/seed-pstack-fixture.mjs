@@ -37,6 +37,7 @@ if (projectId == null || projectId === '') {
 /** 本番・共有 dev への誤投入防止（pstack sandbox 台帳の Firebase project ID 形式のみ） */
 const SANDBOX_PROJECT_IDS = new Set([
   'bokudeli-event-yasu-2603',
+  'bokudeli-event-yasu-2605',
   'bokudeli-event-yasu-2606',
   'bokudeli-event-yasu-2607',
   'bokudeli-event-yasu-2608',

@@ -22,6 +22,7 @@ if (projectId == null || projectId === '') {
 if (
   ![
     'bokudeli-event-yasu-2603',
+    'bokudeli-event-yasu-2605',
     'bokudeli-event-yasu-2606',
     'bokudeli-event-yasu-2607',
     'bokudeli-event-yasu-2608',

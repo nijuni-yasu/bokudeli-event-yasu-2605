@@ -7,6 +7,7 @@ const runId = args[args.indexOf('--run-id') + 1]
 const projectId = process.env.GCLOUD_PROJECT
 const allowedProjects = [
   'bokudeli-event-yasu-2603',
+  'bokudeli-event-yasu-2605',
   'bokudeli-event-yasu-2606',
   'bokudeli-event-yasu-2607',
   'bokudeli-event-yasu-2608',
