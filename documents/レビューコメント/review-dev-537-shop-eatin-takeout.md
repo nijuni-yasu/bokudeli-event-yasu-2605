@@ -17,6 +17,8 @@
 | [x] | RC-11 | 4823656651 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害 | 🔧 微修正 | S | Stripe の事前決済では業態の 1 注文の最大個数を検査していない<br>functions/default/src/stripe.ts の createStripeCheckoutSession（2 つのトランザクション）<br>カート追加後に店舗が上限を下げると、カード決済では上限を超えた注文を確定できる<br>確定と同じ検査を共通関数にし、決済開始のトランザクションでも呼ぶ |
 | [x] | RC-12 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害 | 🔧 微修正 | S | 業態が削除されたイベントを店舗の予約詳細で開くと、日時の欄が読み込み中のまま止まる<br>partner/src/pages/order/[eventId].vue の serviceFormatType<br>業態は開催後なら削除できるため、過去のイベントで起こる<br>業態を読み終えて見つからなければ、メールと同じくデリバリーの文言にする |
 | [ ] | RC-13 | なし | 🟡 修正提案 | 未着手 | 📌 スコープ内 | ❓ 仕様確認 | 📋 仕様追加 | S | 店舗の予約詳細の承認メッセージの例文が「お届けいたします」のまま<br>partner/src/locales/messages/ja.ts の order_detail.accept_order_sample<br>テイクアウト・イートインでは合わない。仕様 15 §5.2 は日時とメモの見出しだけを定めている<br>業態ごとの例文を決めてから直す |
+| [x] | RC-14 | なし | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害, 💾 データ | 🔧 微修正 | S | メニューの新規作成を初めて開くと「入れるメニューリスト」の初期チェックが空になる<br>partner/src/pages/menu.vue の openDialog<br>業態・メニューリストの購読は参照時に始まるため、開いた時点では未読込。チェックなしで保存するとデリバリーにメニューが出ない<br>画面を開いた時点から初期値を computed で読み、読み込み前に開いたら読み終えたところでチェックを入れる。読み込み中の保存は止める |
+| [x] | RC-15 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 🧹 品質 | 🔧 微修正 | S | 曜日の表示名を `$tm('day_of_week') as Record<number, string>` で取り出している<br>partner/src/components/WeeklyHoursEditor.vue<br>shop.vue から移した形だが、新しいファイルで `as` キャストが残る<br>運営画面と同じく `Array.isArray` で確かめて文字列の配列にする |
 
 ---
 
@@ -674,3 +676,98 @@ Useful? React with 👍 / 👎.
 **判断理由**: 店舗に見せる文面で、仕様に例文が無いため自動修正しない。例文は店舗が書き換えて送るもので、誤った案内が参加者に届くわけではない。
 
 ---
+
+## 評価セッション（2026-12-08 00:10・shokujii-code-review）
+
+- **評価日時**: 2026-12-08 00:10 JST
+- **評価者**: Claude Code（`/shokujii-code-review` セルフレビュー）
+- **ブランチ名**: `dev/537-shop-eatin-takeout`
+- **PR**: #2579
+- **レビュー対象**: 仕様の作り直し（f62a4d4ce）以降の #2563 / #2564 / #2565 / #2562 の 8 コミット（d8d59c151..afb6a6363）
+- **Outdated 除外件数**: 該当なし
+- **レビュー非該当スキップ件数**: 該当なし
+
+### RC 一覧（サマリ）
+
+| 対応 | RC | GitHub id | 評価 | ステータス | PRスコープ | ラベル | 種別 | 工数 | 要約 |
+|:----:|:---|:---|:---|:---|:---|:---|:---|:---|:---|
+| [x] | RC-14 | なし | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害, 💾 データ | 🔧 微修正 | S | メニューの新規作成を初めて開くと「入れるメニューリスト」の初期チェックが空になる<br>partner/src/pages/menu.vue の openDialog<br>業態・メニューリストの購読は参照時に始まるため、開いた時点では未読込。チェックなしで保存するとデリバリーにメニューが出ない<br>画面を開いた時点から初期値を computed で読み、読み込み前に開いたら読み終えたところでチェックを入れる。読み込み中の保存は止める |
+| [x] | RC-15 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 🧹 品質 | 🔧 微修正 | S | 曜日の表示名を `$tm('day_of_week') as Record<number, string>` で取り出している<br>partner/src/components/WeeklyHoursEditor.vue<br>shop.vue から移した形だが、新しいファイルで `as` キャストが残る<br>運営画面と同じく `Array.isArray` で確かめて文字列の配列にする |
+
+---
+
+**識別子**: RC-14（GitHub id: なし・エージェントレビュー）
+
+**レビュワー**: Claude Code（shokujii-code-review）
+
+**指摘箇所**: `partner/src/pages/menu.vue:73`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
+ const openDialog = (menu: BokudeliPartnerMenu) => {
+   targetMenu.value = Object.assign(Object.create(Object.getPrototypeOf(menu)), menu)
++  const formatsByShop = partnerStore.serviceFormatsByShop
++  newMenuListIds.value =
++    isNewMenu(menu) && formatsByShop != null
++      ? getDefaultNewMenuListIds(
++          formatsByShop,
++          menuLists.value.map((menuList) => menuList.menu_list_id),
++        )
++      : []
+ }
+```
+
+**レビュワーのコメント（原文）**:
+
+🚨 **必須修正** [🔧微修正/S]: `partnerStore.serviceFormatsByShop` と `menuLists` は参照したときに購読を始める computed で、メニュー画面ではダイアログを開くまで誰も参照しない。初めて新規作成を開いた時点では必ず null（または空）になり、初期チェックが入らない。そのまま保存すると新しいメニューがデリバリーのリストに入らず、03 §4.2.2「これまでどおりデリバリーに出る」を満たさない → 画面を開いた時点から初期値を computed で参照し、読み込み前に開いたときは読み終えたところでチェックを入れる。読み込み中の保存は止める。
+
+**コメント要約**: メニューの新規作成を初めて開くと、「入れるメニューリスト」の初期チェックが空になる。業態とメニューリストの購読は参照したときに始まるため、開いた時点では読み込まれていない。チェックなしで保存すると、新しいメニューがデリバリーに出ない。画面を開いた時点から初期値を読み、読み込み前に開いたら読み終えたところでチェックを入れる。
+
+**評価**: 🚨 必須修正
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 🐛 実害, 💾 データ
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: 仕様 03 §4.2.2 の初期値が実際には入らない。`defaultNewMenuListIds`（業態・メニューリストを読み終えるまで null）を `watch(..., { immediate: true })` で画面表示時から参照して購読を始め、新規作成を開いたときに未読込なら `newMenuListIds` を null にしてスピナーを出し、読み終えたところで初期チェックを入れる。null のまま保存したときは「読み込み中」の通知を出して保存しない。
+
+---
+
+**識別子**: RC-15（GitHub id: なし・エージェントレビュー）
+
+**レビュワー**: Claude Code（shokujii-code-review）
+
+**指摘箇所**: `partner/src/components/WeeklyHoursEditor.vue:12`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++const dayOfWeek = $tm('day_of_week') as Record<number, string>
+```
+
+**レビュワーのコメント（原文）**:
+
+🟡 **修正提案** [🔧微修正/S]: 店舗設定（shop.vue）から移した曜日の取り出しで、`as` キャストが新しいファイルに残っている → 運営画面（support の店舗一覧）と同じく `Array.isArray` で確かめて文字列の配列にする。
+
+**コメント要約**: 曜日の表示名を `$tm('day_of_week') as Record<number, string>` で取り出している。shop.vue から移した形だが、新しいファイルに `as` キャストが残る。規約で `as` は禁止。運営画面と同じく `Array.isArray` で確かめて文字列の配列にする。
+
+**評価**: 🟡 修正提案
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 🧹 品質
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: チェックリスト「`as` によるキャストを使用していないか」。表示は同じで、型ガードで置き換えられる。
