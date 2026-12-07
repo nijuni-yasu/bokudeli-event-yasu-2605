@@ -38,7 +38,11 @@ import {
 } from './stores/memberOrder.js'
 import { getEventInCommunity } from './stores/event.js'
 import { createModuleLogger } from './utils/logger.js'
-import { assertWithinMaxQuantityPerOrder, getEventMaxQuantityPerOrder } from './utils/serviceFormatOrderLimit.js'
+import {
+  assertOrdersWithinServiceFormatMaxQuantity,
+  assertWithinMaxQuantityPerOrder,
+  getEventMaxQuantityPerOrder,
+} from './utils/serviceFormatOrderLimit.js'
 import { applyOrderConfirmedSideEffects } from './orderConfirmedSideEffects.js'
 import { applyAttemptToConfirmedResponse, planFormConfirmation } from './utils/formConfirm.js'
 import { parseOptionalFormSubmission } from './utils/formAccess.js'
@@ -406,10 +410,7 @@ export async function confirmOrderHandler(
       orders,
       transaction,
     })
-    assertWithinMaxQuantityPerOrder(
-      await getEventMaxQuantityPerOrder(eventData, transaction),
-      orders.filter((order) => isPartnerSuppliedItem(order.item_type)).length,
-    )
+    await assertOrdersWithinServiceFormatMaxQuantity(eventData, orders, transaction)
 
     const noOrderIdsToDelete = await findOrderedNoOrderParticipationIdsToDelete(
       community_id,

@@ -124,6 +124,10 @@ const updateEndDatetime = (newValue: number) => {
 watch(
   () => event.value.event_postalcode,
   async (postalcode) => {
+    // 申請後は郵便番号を変えられないため、保存済みの住所を使う（イートインの住所 1 は店舗の住所で、郵便番号の住所とは限らない）
+    if (event.value.event_status.value !== 'in_draft') {
+      return
+    }
     if (requiredValidator(postalcode) !== true || postalCodeValidator(postalcode) !== true) {
       event.value.event_address_base = ''
       event.value.event_address_detail = ''

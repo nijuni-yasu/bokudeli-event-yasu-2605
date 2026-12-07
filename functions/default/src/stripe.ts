@@ -33,6 +33,7 @@ import {
 import { findSoldOutMenuIds, SOLD_OUT_MENU_ERROR_MESSAGE } from '@shokujii/common/utils/assertEventMenusOrderable.js'
 import { formatOrderMenuDisplayName } from '@shokujii/common/utils/menuOption.js'
 import { assertMenuLimitsForConfirm } from './utils/menuLimitValidation.js'
+import { assertOrdersWithinServiceFormatMaxQuantity } from './utils/serviceFormatOrderLimit.js'
 import { assertStripeCheckoutLineItemLimit, formatStripeProductName } from './utils/stripeCheckoutLineItems.js'
 import { planFormConfirmation } from './utils/formConfirm.js'
 import { parseOptionalFormSubmission } from './utils/formAccess.js'
@@ -159,6 +160,7 @@ export const createStripeCheckoutSession = onCall<
           orders: ordersInTx,
           transaction,
         })
+        await assertOrdersWithinServiceFormatMaxQuantity(event, ordersInTx, transaction)
         const syncResult = await syncEnterpriseSubsidyOrdersBeforeConfirm({
           enterpriseId,
           userId: uid,
@@ -213,6 +215,7 @@ export const createStripeCheckoutSession = onCall<
           orders: ordersInTx,
           transaction,
         })
+        await assertOrdersWithinServiceFormatMaxQuantity(event, ordersInTx, transaction)
         const formPlan = await planFormConfirmation({
           event,
           userId: uid,
