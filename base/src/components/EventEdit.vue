@@ -514,8 +514,15 @@ const menuListTabs = computed(() => {
 })
 
 /**
+ * カードを選んだ直後で、メニューリストが未選択の間 true（下の watch が先頭のタブを選ぶ）。
+ * false のままイートインのリストが未選択なのは、コピーでリストを引き継げなかった下書き（15 §4.9）
+ */
+let menuListSelectionPending = false
+
+/**
  * 下書きで、選んだリストが選べるリストに無い（未選択・削除・業態のリストが変わった）ときは先頭のタブを選ぶ。
- * デリバリー・テイクアウトは業態のリストが変わればそれに合わせる
+ * デリバリー・テイクアウトは業態のリストが変わればそれに合わせる。
+ * コピーでイートインのリストを引き継げなかった下書きは、別のリストを黙って選ばず店舗の選択を外す（15 §4.9）
  */
 watch(menuListTabs, (tabs) => {
   const e = event.value
@@ -524,8 +531,13 @@ watch(menuListTabs, (tabs) => {
     return
   }
   if (!tabs.some((list) => list.menu_list_id === e.menu_list_id)) {
+    if (e.service_format_id === 'eatin' && e.menu_list_id == null && !menuListSelectionPending) {
+      clearShopSelectionForDraft('menu_list_unavailable')
+      return
+    }
     e.menu_list_id = first.menu_list_id
   }
+  menuListSelectionPending = false
 })
 
 /** タブでメニューリストを切り替える。選択はリストの全メニューに戻す */
@@ -649,7 +661,9 @@ const restoreAddressFromEatin = (e: BokudeliEvent): void => {
 /**
  * 下書き時に店舗・業態・メニュー選択を外し、締切を開始日時に揃える（店舗再選択後に updateEventDeadlineFromServiceFormat で上書き）
  */
-const clearShopSelectionForDraft = (reason: 'postal' | 'service_format_datetime' | 'service_format_missing'): void => {
+const clearShopSelectionForDraft = (
+  reason: 'postal' | 'service_format_datetime' | 'service_format_missing' | 'menu_list_unavailable',
+): void => {
   const e = event.value
   if (e == null || e.event_status?.value !== 'in_draft') {
     return
@@ -675,6 +689,7 @@ const clearShopSelectionForDraft = (reason: 'postal' | 'service_format_datetime'
     postal: 'event_edit.shop_cleared_postal_changed',
     service_format_datetime: 'event_edit.shop_cleared_service_format_datetime',
     service_format_missing: 'event_edit.shop_cleared_service_format_missing',
+    menu_list_unavailable: 'event_edit.shop_cleared_menu_list_unavailable',
   } as const satisfies Record<typeof reason, string>
   showNotification($t(messageKeys[reason]), 'warning')
 }
@@ -696,6 +711,7 @@ const selectServiceFormatCard = (card: EventShopCard): void => {
     }
     e.menu_list_id = undefined
     _userSelectedMenuIds.value = null
+    menuListSelectionPending = true
   }
   e.shop_id = card.shop.shop_id
   e.partner_id = card.shop.partner_id

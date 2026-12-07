@@ -145,19 +145,29 @@ const deliveryFormat = computed(
     null,
 )
 
-watch(
-  () => event.value.event_start_datetime,
-  (startTime) => {
-    if (startTime == null) {
-      event.value.event_deadline_datetime = Date.now()
-      return
-    }
-    const format = deliveryFormat.value
-    event.value.event_deadline_datetime =
-      (format == null ? null : computeServiceFormatDeadlineMillis(format, { event_start_datetime: startTime })) ??
-      startTime
-  },
-)
+/** 業態を読み込む前に開始日時を変えたとき true。読み込み後に注文期限を出し直す */
+let deadlineWaitingForFormat = false
+
+const updateDeadline = (startTime: number | null | undefined): void => {
+  if (startTime == null) {
+    event.value.event_deadline_datetime = Date.now()
+    return
+  }
+  const format = deliveryFormat.value
+  deadlineWaitingForFormat = format == null
+  event.value.event_deadline_datetime =
+    (format == null ? null : computeServiceFormatDeadlineMillis(format, { event_start_datetime: startTime })) ??
+    startTime
+}
+
+watch(() => event.value.event_start_datetime, updateDeadline)
+
+// 業態の購読は deliveryFormat を参照したときに始まる。画面を開いた時点から参照し、読み終えたら出し直す
+watch(deliveryFormat, (format) => {
+  if (format != null && deadlineWaitingForFormat) {
+    updateDeadline(event.value.event_start_datetime)
+  }
+})
 
 const submit = async (apply: boolean) => {
   isLoading.value = true

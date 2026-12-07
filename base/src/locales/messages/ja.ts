@@ -386,6 +386,8 @@ export default {
     shop_cleared_postal_changed: '郵便番号を変更したため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     shop_cleared_service_format_datetime:
       '開催日時が、選んだ提供方法の営業曜日・時間に合わなくなったため、店舗選択を解除しました。店舗選択画面で選び直してください。',
+    shop_cleared_menu_list_unavailable:
+      'コピー元のメニューリストが、開催日時の部では使えないため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     shop_cleared_service_format_missing:
       '選んだ提供方法をお店が受け付けなくなったため、店舗選択を解除しました。店舗選択画面で選び直してください。',
     organizer_deadline_cleared:
