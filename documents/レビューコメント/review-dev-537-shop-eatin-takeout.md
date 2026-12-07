@@ -13,6 +13,8 @@
 | [x] | RC-7 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 🧹 品質 | 🔧 微修正 | S | メニューリストの既定タブを `tabs[0]!` の非 null アサーションで取り出している<br>base/src/components/EventEdit.vue の menuListTabs の watch<br>型の保証を外す書き方で、配列が空のときの扱いが読み取りにくい<br>先頭を変数に取り出して `null` 比較で分岐する |
 | [ ] | RC-8 | なし | 🟡 修正提案 | 未着手 | 📌 スコープ内 | ❓ 仕様確認 | 📋 仕様追加 | M | イートインで郵便番号を店舗の値に上書きできない<br>base/src/components/EventEdit.vue の applyEatinShopAddress<br>店舗は郵便番号を持たないため、住所 1・住所 2 だけを店舗の住所にし、郵便番号は主催者の入力のまま残る<br>仕様 15 §4.5 は郵便番号も上書きして固定とある。店舗に郵便番号を持たせるか、仕様を住所だけに直すかの判断が要る |
 | [x] | RC-9 | なし | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害 | 🔧 微修正 | S | テイクアウトのイベントをコピーすると、受取時刻を引き継がず開始時刻で業態の時間帯を判定していた<br>functions/default/src/eventCopy.ts の resolveCopyServiceFormat（CopyEventDialog も同じ判定）<br>受付 11:00〜13:00・開始 13:30 のように開始が時間帯の外のイベントは、コピーのたびに業態が外れる<br>開始時刻からの受取時刻のずれを引き継ぎ、受取時刻で判定・期限計算する |
+| [x] | RC-10 | 4823656628 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 💾 データ, 🐛 実害 | 🔧 微修正 | S | 申請後のイートインイベントでステップ 1 を開くと、郵便番号からの自動入力が住所 1 を上書きする<br>base/src/components/eventcreate/EventBasicInfoCard.vue の郵便番号の watch（immediate）<br>店舗の住所 2 と郵便番号の地域の住所 1 が混ざり、保存すると参加者に誤った開催場所が出る<br>申請後は郵便番号を変えられないので、自動入力を下書きのときだけにする |
+| [x] | RC-11 | 4823656651 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害 | 🔧 微修正 | S | Stripe の事前決済では業態の 1 注文の最大個数を検査していない<br>functions/default/src/stripe.ts の createStripeCheckoutSession（2 つのトランザクション）<br>カート追加後に店舗が上限を下げると、カード決済では上限を超えた注文を確定できる<br>確定と同じ検査を共通関数にし、決済開始のトランザクションでも呼ぶ |
 
 ---
 
@@ -458,5 +460,119 @@ Useful? React with 👍 / 👎.
 **想定工数**: S
 
 **判断理由**: 仕様 15 §4.9 の判定基準と食い違い、正しく作ったテイクアウトのイベントがコピーで店舗の選択を失う。common に `getCopiedServiceFormatEventTimes` を追加し、Functions とコピー画面の両方で使うようにした。
+
+---
+
+## 評価セッション（2026-12-07 19:20・review-comments-evaluate）
+
+- **評価日時**: 2026-12-07 19:20 JST
+- **評価者**: Claude Code（`/review-comments-evaluate` auto モード）
+- **ブランチ名**: `dev/537-shop-eatin-takeout`
+- **PR**: #2579
+- **レビュー対象コミット**: `b0714c9b7`（#2564）
+- **Outdated 除外件数**: 0
+- **レビュー非該当スキップ件数**: 2（Codex への依頼コメント、Codex Review Summary）
+- **重複除外**: なし
+
+### RC 一覧（サマリ）
+
+| 対応 | RC | GitHub id | 評価 | ステータス | PRスコープ | ラベル | 種別 | 工数 | 要約 |
+|:----:|:---|:---|:---|:---|:---|:---|:---|:---|:---|
+| [x] | RC-10 | 4823656628 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 💾 データ, 🐛 実害 | 🔧 微修正 | S | 申請後のイートインイベントでステップ 1 を開くと、郵便番号からの自動入力が住所 1 を上書きする<br>base/src/components/eventcreate/EventBasicInfoCard.vue の郵便番号の watch（immediate）<br>店舗の住所 2 と郵便番号の地域の住所 1 が混ざり、保存すると参加者に誤った開催場所が出る<br>申請後は郵便番号を変えられないので、自動入力を下書きのときだけにする |
+| [x] | RC-11 | 4823656651 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🐛 実害 | 🔧 微修正 | S | Stripe の事前決済では業態の 1 注文の最大個数を検査していない<br>functions/default/src/stripe.ts の createStripeCheckoutSession（2 つのトランザクション）<br>カート追加後に店舗が上限を下げると、カード決済では上限を超えた注文を確定できる<br>確定と同じ検査を共通関数にし、決済開始のトランザクションでも呼ぶ |
+
+---
+
+**識別子**: RC-10（GitHub id: 4823656628）
+
+**レビュワー**: Codex
+
+**指摘箇所**: `base/src/components/EventEdit.vue:736`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++/** 下書きのイートインで、郵便番号からの住所の自動入力などで住所が店舗と食い違ったら店舗の住所に戻す */
++watch(
++  () => ({
++    isEatin: selectedFormat.value?.service_format === 'eatin',
++    shop: resolvedShopFromMaster.value,
++    base: event.value?.event_address_base,
++    detail: event.value?.event_address_detail,
++  }),
++  ({ isEatin, shop }) => {
++    const e = event.value
++    if (e == null || e.event_status.value !== 'in_draft' || !isEatin || shop == null) {
++      return
++    }
++    applyEatinShopAddress(e, shop)
++  },
++)
+```
+
+**レビュワーのコメント（原文）**:
+
+**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  申請後のイートイン住所を郵便番号の自動補完から保護してください**
+
+🚨 必須修正: 開催地として入力した郵便番号と店舗の所在地が異なるイートインイベントで、予約申請後に編集画面のステップ1を開くと、`EventBasicInfoCard.vue` の即時実行される郵便番号の watch が `event_address_base` を元の開催地の住所に上書きします。店舗選択時には郵便番号を変更しておらず、こちらの住所復元も下書き以外では実行されないため、店舗の住所2と別地域の住所1が混在し、そのまま保存すると参加者に誤った開催場所が表示されます。イートインでは申請後も郵便番号による自動補完を抑止するなど、保存済みの店舗住所を維持してください。
+
+Useful? React with 👍 / 👎.
+
+**コメント要約**: 申請後のイートインイベントでステップ 1 を開くと、`EventBasicInfoCard.vue` の郵便番号の watch（immediate）が住所 1 を郵便番号の地域の住所で上書きする。店舗の住所に戻す watch は下書きのときだけ動くため、店舗の住所 2 と別地域の住所 1 が混ざる。そのまま保存すると参加者に誤った開催場所が出る。申請後は郵便番号を変えられないので、自動入力を下書きのときだけにする。
+
+**評価**: 🚨 必須修正
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 💾 データ, 🐛 実害
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: 保存で開催場所が壊れる実害がある。申請後は郵便番号が読み取り専用で、住所は保存済みの値が正しいため、`EventBasicInfoCard.vue` の自動入力を下書きのときだけにした。下書きのイートインは従来どおり EventEdit の watch が店舗の住所に戻す。partner の作成画面も申請後は郵便番号を変えられないため、同じ扱いで問題ない。
+
+---
+
+**識別子**: RC-11（GitHub id: 4823656651）
+
+**レビュワー**: Codex
+
+**指摘箇所**: `functions/default/src/memberOrders.ts:412`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++    assertWithinMaxQuantityPerOrder(
++      await getEventMaxQuantityPerOrder(eventData, transaction),
++      orders.filter((order) => isPartnerSuppliedItem(order.item_type)).length,
++    )
+```
+
+**レビュワーのコメント（原文）**:
+
+**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  Stripe 決済経路でも業態の最大注文個数を検査してください**
+
+🚨 必須修正: 商品をカートに入れた後で店舗が業態の `max_quantity_per_order` を引き下げると、クレジットカード決済では新しい上限を超えた注文を確定できます。`base/src/components/pages/cart.vue` の `startOrderProcess` は、有料の事前決済ではこの `confirmOrderHandler` を呼ばず、`createStripeCheckoutSession` に分岐しますが、`functions/default/src/stripe.ts` の両方の決済準備トランザクションと `stripeWebhook.ts` の注文確定処理には業態の個数検査がありません。使用中の業態でも最大個数の変更は許可されているため、カート追加時の検査だけでは防げません。Stripe の決済開始前にも同じ上限検査を適用してください。
+
+Useful? React with 👍 / 👎.
+
+**コメント要約**: 有料の事前決済は `confirmOrderHandler` を通らず `createStripeCheckoutSession` に進むが、そこには業態の最大個数の検査がない。カート追加後に店舗が上限を下げると、カード決済では上限を超えた注文を確定できる。使用中の業態でも上限は変えられるため、カート追加時の検査だけでは防げない。決済開始前にも同じ検査をする。
+
+**評価**: 🚨 必須修正
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 🐛 実害
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: 決済経路によって上限の検査が抜けている。`serviceFormatOrderLimit.ts` に `assertOrdersWithinServiceFormatMaxQuantity` を追加し、確定（`memberOrders.ts`）と `stripe.ts` の 2 つの決済準備トランザクションから、売り切れ・メニュー上限の検査と同じ位置（書き込みの前）で呼ぶようにした。Webhook は売り切れ・メニュー上限も決済開始時に検査する作りのため、そこにはそろえない。
 
 ---
