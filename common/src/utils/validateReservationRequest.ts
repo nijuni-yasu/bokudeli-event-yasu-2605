@@ -5,15 +5,16 @@ import { User } from '../schemas/User.js'
 import { UserPersonalInformation } from '../schemas/UserPersonalInformation.js'
 import { isPartnerSuppliedItem } from './eventItemType.js'
 import { isValidEmail, isValidPhone } from './contactFormat.js'
-import { isEventPickupEndSelectable, isPickupWindowInShopTime } from './eventPickup.js'
-import { EventLocationLatLng, isPartnerShopIdInDeliveryRange } from './partnerShopDeliverable.js'
+import { EventLocationLatLng, isWithinShopDeliveryRange } from './partnerShopDeliverable.js'
 import { getReservationLeadTimeMinMillis } from './reservationLeadTime.js'
-import { computeShopDeadlineMillis, isOrganizerDeadlineSelectable } from './eventShopDeadline.js'
+import { isOrganizerDeadlineSelectable } from './eventShopDeadline.js'
 import type { PartnerServiceFormat } from '../schemas/PartnerServiceFormat.js'
 import {
   computeServiceFormatDeadlineMillis,
+  getSelectableMenuListIds,
   isEventInServiceFormatTime,
   isServiceFormatPickupEndSelectable,
+  resolveEventServiceFormatId,
 } from './serviceFormatEvent.js'
 
 /**
@@ -26,9 +27,7 @@ export const RESERVATION_REQUEST_REASON_CODES = [
   'SHOP_NOT_FOUND',
   'SHOP_NOT_APPROVED',
   'SHOP_CLOSED',
-  'SHOP_NOT_OPEN',
   'SHOP_NOT_IN_DELIVERY_AREA',
-  'SERVICE_FORMAT_REQUIRED',
   'SERVICE_FORMAT_NOT_FOUND',
   'SERVICE_FORMAT_NOT_OPEN',
   'MENU_LIST_NOT_IN_SERVICE_FORMAT',
@@ -71,7 +70,7 @@ export type ValidateReservationRequestInput = {
   authEmail: string | null
   eventMenus: EventMenu[]
   partnerShops: PartnerShop[]
-  /** イベントの店舗の業態（#2564）。業態のない店舗は空配列 */
+  /** イベントの店舗の業態（#2564） */
   serviceFormats: PartnerServiceFormat[]
   location: EventLocationLatLng
   nowMillis: number
@@ -104,8 +103,8 @@ export function validateReservationRequest(input: ValidateReservationRequestInpu
   validateEventStart(event.event_start_datetime, nowMillis, reasons)
   const format = validateServiceFormat(event, serviceFormats, reasons)
   validateShop(event, format, partnerShops, location, reasons)
-  validateOrganizerDeadline(event, format, partnerShops, nowMillis, reasons)
-  validatePickupEnd(event, format, partnerShops, reasons)
+  validateOrganizerDeadline(event, format, nowMillis, reasons)
+  validatePickupEnd(event, format, reasons)
   validateMenus(eventMenus, reasons)
   validateApplicant(user, personalInformation, authEmail, reasons)
   validateEventDbAndOrganizer(event, handleUserId, reasons)
@@ -129,31 +128,32 @@ function validateEventStart(eventStartMillis: number, nowMillis: number, reasons
 }
 
 /**
- * 業態の検査（15 §4.8）。業態のある店舗では業態の選択が必須で、曜日・時間帯（テイクアウトは受取時刻）に合い、
- * 選んだメニューリストが業態のものであること。業態のない店舗は何もしない（現行の営業時間で判定する）。
- * 検査に使う業態を返す（業態のない店舗・業態が見つからないときは null）
+ * 業態の検査（15 §4.8）。業態が受け付けていて、曜日・部の時間（テイクアウトは受取時刻、イートインは開始〜終了）に合い、
+ * 選んだメニューリストがその業態（イートインは開始時刻の部）のものであること。
+ * `service_format_id` の無い v2.18 より前の下書きはデリバリー業態で検査し、メニューリストは見ない（全メニューを使う）。
+ * 検査に使う業態を返す（店舗が未選択・業態が見つからない・受け付けていないときは null）
  */
 function validateServiceFormat(
   event: Event,
   serviceFormats: PartnerServiceFormat[],
   reasons: Set<ReservationRequestReasonCode>,
 ): PartnerServiceFormat | null {
-  const formatId = event.service_format_id
-  if (formatId == null) {
-    if (event.shop_id !== '' && serviceFormats.length > 0) {
-      reasons.add('SERVICE_FORMAT_REQUIRED')
-    }
+  if (event.shop_id === '') {
     return null
   }
-  const format = serviceFormats.find((f) => f.id === formatId)
-  if (format == null) {
+  const format = serviceFormats.find((f) => f.id === resolveEventServiceFormatId(event))
+  if (format == null || !format.is_accepting) {
     reasons.add('SERVICE_FORMAT_NOT_FOUND')
     return null
   }
   if (!isEventInServiceFormatTime(format, event)) {
     reasons.add('SERVICE_FORMAT_NOT_OPEN')
   }
-  if (event.menu_list_id == null || !format.menu_list_ids.includes(event.menu_list_id)) {
+  const isLegacyDraft = event.service_format_id == null && event.menu_list_id == null
+  if (
+    !isLegacyDraft &&
+    (event.menu_list_id == null || !getSelectableMenuListIds(format, event).includes(event.menu_list_id))
+  ) {
     reasons.add('MENU_LIST_NOT_IN_SERVICE_FORMAT')
   }
   return format
@@ -184,44 +184,30 @@ function validateShop(
     reasons.add('SHOP_CLOSED')
     return
   }
-  // 業態のある店舗は営業時間の代わりに業態の時間帯で判定する（validateServiceFormat）
+  // 営業時間は業態で判定する（validateServiceFormat）。配達範囲はデリバリーだけで、距離帯は業態のものを使う
   if (
-    format == null &&
-    event.service_format_id == null &&
-    !isPickupWindowInShopTime(event.event_start_datetime, shop)
+    format?.service_format_id === 'delivery' &&
+    !isWithinShopDeliveryRange(shop, format.range_min_orders ?? [], location)
   ) {
-    reasons.add('SHOP_NOT_OPEN')
-  }
-  // 配達範囲はデリバリーだけ（業態のない店舗はデリバリー）
-  const isDelivery = format == null || format.service_format === 'delivery'
-  if (isDelivery && !isPartnerShopIdInDeliveryRange(shopId, location, partnerShops)) {
     reasons.add('SHOP_NOT_IN_DELIVERY_AREA')
   }
 }
 
 /**
- * 主催者が指定した注文期限が、いまのお店の締切設定と申請時刻に照らして選べる範囲にあるか（#1797）。
+ * 主催者が指定した注文期限が、いまの業態の注文期限と申請時刻に照らして選べる範囲にあるか（#1797）。
  * お店の期限より前（早める方向だけ）で、予約申請時刻 + お店の承認期限より後であること。未指定はここでは見ない。
  */
 function validateOrganizerDeadline(
   event: Event,
   format: PartnerServiceFormat | null,
-  partnerShops: PartnerShop[],
   nowMillis: number,
   reasons: Set<ReservationRequestReasonCode>,
 ) {
   const organizerDeadline = event.event_organizer_deadline_datetime
-  if (organizerDeadline == null) {
+  if (organizerDeadline == null || format == null) {
     return
   }
-  const shop = partnerShops.find((s) => s.shop_id === event.shop_id)
-  if (shop == null) {
-    return
-  }
-  const shopDeadline =
-    format != null
-      ? computeServiceFormatDeadlineMillis(format, event)
-      : computeShopDeadlineMillis(event.event_start_datetime, shop)
+  const shopDeadline = computeServiceFormatDeadlineMillis(format, event)
   if (shopDeadline == null) {
     return
   }
@@ -231,31 +217,19 @@ function validateOrganizerDeadline(
 }
 
 /**
- * 主催者が指定した受取時刻が、いまのお店の営業時間・イベント終了・注文期限に照らして選べる範囲にあるか（#1427）。
- * 申請前にお店が営業時間を変えた場合などに、指定し直してもらう。未指定（開始時刻を使う）はここでは見ない。
+ * 主催者が指定した受取時刻が、いまの業態の営業時間・イベント終了・注文期限に照らして選べる範囲にあるか（#1427）。
+ * 申請前にお店が営業時間を変えた場合などに、指定し直してもらう。未指定（開始時刻を使う）と、イートインは見ない（15 §4.8）
  */
 function validatePickupEnd(
   event: Event,
   format: PartnerServiceFormat | null,
-  partnerShops: PartnerShop[],
   reasons: Set<ReservationRequestReasonCode>,
 ) {
   const pickupEnd = event.event_pickup_end_datetime
-  if (pickupEnd == null) {
+  if (pickupEnd == null || format == null || format.service_format_id === 'eatin') {
     return
   }
-  // 業態のある店舗は業態の時間帯で判定する。イートインは受取時刻を検査しない（15 §4.8）
-  if (format != null) {
-    if (format.service_format !== 'eatin' && !isServiceFormatPickupEndSelectable(pickupEnd, event, format)) {
-      reasons.add('PICKUP_END_OUT_OF_RANGE')
-    }
-    return
-  }
-  const shop = partnerShops.find((s) => s.shop_id === event.shop_id)
-  if (shop == null) {
-    return
-  }
-  if (!isEventPickupEndSelectable(pickupEnd, event, shop)) {
+  if (!isServiceFormatPickupEndSelectable(pickupEnd, event, format)) {
     reasons.add('PICKUP_END_OUT_OF_RANGE')
   }
 }

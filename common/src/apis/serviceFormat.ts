@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { SERVICE_FORMAT_MENU_LISTS_MAX, ServiceFormatContentSchema } from '../schemas/PartnerServiceFormat.js'
+import {
+  SERVICE_FORMAT_DAYS_BEFORE_MAX,
+  SERVICE_FORMAT_MAX_QUANTITY_MAX,
+  SERVICE_FORMAT_MENU_LISTS_PER_PART_MAX,
+  ServiceFormatTypeSchema,
+} from '../schemas/PartnerServiceFormat.js'
 
 const DocumentIdSchema = z
   .string()
@@ -7,39 +12,54 @@ const DocumentIdSchema = z
   .max(1500)
   .refine((id) => !id.includes('/') && id !== '.' && id !== '..' && !/^__.*__$/.test(id))
 
+/** `H:mm` または `HH:mm`（0:00〜23:59。DB の店舗の営業時間と同じく時の 0 埋めは任意）。`24:00` は不可 */
+const TimeSchema = z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/)
+
+const DayHoursInputSchema = z
+  .object({
+    is_open: z.boolean(),
+    time_start: TimeSchema,
+    time_end: TimeSchema,
+    // 第2部なしは ''
+    time_start2: TimeSchema.or(z.literal('')),
+    time_end2: TimeSchema.or(z.literal('')),
+  })
+  .strict()
+
+const MenuListIdsSchema = z
+  .array(DocumentIdSchema)
+  .max(SERVICE_FORMAT_MENU_LISTS_PER_PART_MAX)
+  .refine((ids) => new Set(ids).size === ids.length)
+
 /**
  * 業態の作成・更新（Callable `upsertServiceFormat`）。
- * 店舗は認証した partner の店舗に限る。`delivery_provider` はサーバーが種別から決める
+ * 店舗は認証した partner の店舗に限る。業態のドキュメント ID は種類（`service_format_id`）
  */
-export const UpsertServiceFormatRequestSchema = ServiceFormatContentSchema.omit({ delivery_provider: true })
-  .extend({
+export const UpsertServiceFormatRequestSchema = z
+  .object({
     shop_id: DocumentIdSchema,
-    service_format_id: DocumentIdSchema,
-    create: z.boolean(),
-    menu_list_ids: z
-      .array(DocumentIdSchema)
-      .min(1)
-      .max(SERVICE_FORMAT_MENU_LISTS_MAX)
-      .refine((ids) => new Set(ids).size === ids.length),
+    service_format_id: ServiceFormatTypeSchema,
+    is_accepting: z.boolean(),
+    hours: z.array(DayHoursInputSchema).length(7),
+    order_deadline: z
+      .object({
+        days_before: z.number().int().min(0).max(SERVICE_FORMAT_DAYS_BEFORE_MAX),
+        time: z.number().int(),
+      })
+      .strict(),
+    max_quantity_per_order: z.number().int().min(1).max(SERVICE_FORMAT_MAX_QUANTITY_MAX).optional(),
+    menu_list_id: DocumentIdSchema.optional(),
+    menu_list_ids_by_part: z.object({ part1: MenuListIdsSchema, part2: MenuListIdsSchema }).strict().optional(),
+    range_min_orders: z
+      .array(z.object({ range: z.number().positive(), min_orders: z.number().int().positive() }).strict())
+      .max(5)
+      .optional(),
   })
   .strict()
 export type UpsertServiceFormatRequest = z.infer<typeof UpsertServiceFormatRequestSchema>
 
-/** 業態の削除（Callable `deleteServiceFormat`） */
-export const DeleteServiceFormatRequestSchema = z
-  .object({
-    shop_id: DocumentIdSchema,
-    service_format_id: DocumentIdSchema,
-  })
-  .strict()
-export type DeleteServiceFormatRequest = z.infer<typeof DeleteServiceFormatRequestSchema>
-
 /** Callable のエラーメッセージ。クライアントは表示文言の切り替えに使う */
 export const SERVICE_FORMAT_ERROR_MESSAGES = {
-  overlapping: 'service-format-overlapping',
   menuListMissing: 'service-format-menu-list-missing',
-  menuListInUse: 'service-format-menu-list-in-use',
-  inUse: 'service-format-in-use',
-  tooMany: 'service-format-too-many',
-  invalidCombination: 'service-format-invalid-combination',
+  invalidContent: 'service-format-invalid-content',
 } as const

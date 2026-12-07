@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DateTime } from 'luxon'
-import type { PartnerShop } from '../schemas/PartnerShop.js'
+import type { DayHours } from '../schemas/shopHours.js'
 import {
   getShopDeadlineRule,
   getShopDeliveryRanges,
@@ -11,7 +11,7 @@ import {
 /** 0:00 からのミリ秒（shop_time の時刻表現） */
 const hm = (hour: number, minute = 0): number => (hour * 60 + minute) * 60 * 1000
 
-type ShopTime = PartnerShop['shop_time'][number]
+type ShopTime = DayHours
 
 const closed: ShopTime = { is_open: false, time_start: hm(11), time_end: hm(14), time_start2: null, time_end2: null }
 const lunch: ShopTime = { is_open: true, time_start: hm(11), time_end: hm(14), time_start2: null, time_end2: null }
@@ -71,13 +71,12 @@ describe('getShopHoursTimelineRange', () => {
 
 describe('getShopDeliveryRanges', () => {
   it('距離の近い順に並べ、距離か目安が空の行は除く', () => {
-    const ranges = getShopDeliveryRanges({
-      shop_range_min_orders: [
-        { range: 10, min_orders: 8 },
-        { range: 2, min_orders: 4 },
-        { range: 5, min_orders: 6 },
-      ],
-    })
+    const ranges = getShopDeliveryRanges([
+      { range: 10, min_orders: 8 },
+      { range: 2, min_orders: 4 },
+      { range: 5, min_orders: 6 },
+      { range: 20, min_orders: null },
+    ])
     expect(ranges).toEqual([
       { range: 2, min_orders: 4 },
       { range: 5, min_orders: 6 },

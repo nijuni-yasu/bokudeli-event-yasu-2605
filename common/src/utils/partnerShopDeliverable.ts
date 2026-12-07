@@ -1,16 +1,10 @@
 import type { PartnerShop } from '../schemas/PartnerShop.js'
-import { isShopClosedOnDay } from './datetime.js'
-import { isPickupWindowInShopTime } from './eventPickup.js'
+import type { PartnerServiceFormat } from '../schemas/PartnerServiceFormat.js'
 
 /** 開催地の緯度経度（km 距離計算用） */
 export type EventLocationLatLng = {
   longitude: number
   latitude: number
-}
-
-export type DeliverablePartnerShop = PartnerShop & {
-  distance: number
-  min_orders_on_spot: number
 }
 
 /**
@@ -30,8 +24,24 @@ export function distanceKmBetween(a: EventLocationLatLng, b: EventLocationLatLng
   return R * c
 }
 
-/** 店舗の `shop_range_min_orders` の最大 range を距離上限とする配達圏内判定。営業時間や承認状態は見ない */
-function isWithinShopDeliveryRange(shop: PartnerShop, eventLocation: EventLocationLatLng): boolean {
+/** 配達圏内判定に使う店舗の位置 */
+export type ShopLocationSource = Pick<PartnerShop, 'shop_address_longitude' | 'shop_address_latitude'>
+
+/** 配達距離ごとの最小注文数（デリバリー業態の `range_min_orders`）。未入力の行は null */
+export type RangeMinOrdersSource = readonly { range: number | null; min_orders: number | null }[]
+
+/** 距離帯から、その距離の注文の目安（最小個数）。距離帯に入らなければ 30 */
+export function getMinOrdersForDistance(rangeMinOrders: RangeMinOrdersSource, distance: number): number {
+  const rangeIndex = rangeMinOrders.findIndex((order) => order?.range != null && order.range >= distance)
+  return rangeMinOrders[rangeIndex]?.min_orders ?? 30
+}
+
+/** 距離帯の最大 range を距離上限とする配達圏内判定。営業時間や承認状態は見ない */
+export function isWithinShopDeliveryRange(
+  shop: ShopLocationSource,
+  rangeMinOrders: RangeMinOrdersSource,
+  eventLocation: EventLocationLatLng,
+): boolean {
   if (shop.shop_address_longitude == null || shop.shop_address_latitude == null) {
     return false
   }
@@ -40,7 +50,7 @@ function isWithinShopDeliveryRange(shop: PartnerShop, eventLocation: EventLocati
     latitude: shop.shop_address_latitude,
   })
   let maxRange: number | undefined
-  for (const o of shop.shop_range_min_orders) {
+  for (const o of rangeMinOrders) {
     if (o.range != null && (maxRange == null || o.range > maxRange)) {
       maxRange = o.range
     }
@@ -48,150 +58,11 @@ function isWithinShopDeliveryRange(shop: PartnerShop, eventLocation: EventLocati
   return maxRange != null && dist <= maxRange
 }
 
-/**
- * 店舗に注文できない理由。
- * - SHOP_NOT_IN_DELIVERY_AREA: 開催地が配達圏外
- * - SHOP_CLOSED_DAY: 開催日が定休日
- * - SHOP_OUTSIDE_HOURS: 開催日は営業日だが、受取枠（開始 30 分前〜開始時刻）が営業時間に重ならない
- */
-export const PARTNER_SHOP_UNAVAILABLE_REASONS = [
-  'SHOP_NOT_IN_DELIVERY_AREA',
-  'SHOP_CLOSED_DAY',
-  'SHOP_OUTSIDE_HOURS',
-] as const
-
-export type PartnerShopUnavailableReason = (typeof PARTNER_SHOP_UNAVAILABLE_REASONS)[number]
-
-/** {@link getPartnerShopsWithAvailability} が店舗に付け足す項目 */
-export type PartnerShopAvailability = {
-  distance: number
-  min_orders_on_spot: number
-  /** 注文できない理由。空なら注文できる */
-  unavailable_reasons: PartnerShopUnavailableReason[]
-}
-
-export type PartnerShopWithAvailability = PartnerShop & PartnerShopAvailability
-
-/** 開始日時に対する営業日・営業時間の不可理由（受取枠が営業時間に重なれば空） */
-function getShopHoursUnavailableReasons(shop: PartnerShop, eventStartMillis: number): PartnerShopUnavailableReason[] {
-  if (isPickupWindowInShopTime(eventStartMillis, shop)) {
-    return []
-  }
-  return [isShopClosedOnDay(eventStartMillis, shop) ? 'SHOP_CLOSED_DAY' : 'SHOP_OUTSIDE_HOURS']
-}
-
-/**
- * 承認済みかつ営業中（`is_approved && is_open`）の全店舗に、距離・注文の目安・注文できない理由を付けて返す。
- * 店舗住所の緯度経度が無い店舗は距離を出せないため含めない。
- * 並びは注文できる店舗が先、各グループ内は距離の近い順。
- * eventStartMillis が無いときは営業日・営業時間を判定しない。
- */
-export function getPartnerShopsWithAvailability<T extends PartnerShop>(
-  eventLocation: EventLocationLatLng | null,
-  eventStartMillis: number | null | undefined,
-  partnerShops: readonly T[] | null | undefined,
-): (T & PartnerShopAvailability)[] {
-  if (eventLocation == null || partnerShops == null || partnerShops.length === 0) {
-    return []
-  }
-  const startMillis = eventStartMillis != null && eventStartMillis !== 0 ? eventStartMillis : null
-
-  return partnerShops
-    .filter((shop) => shop.is_approved && shop.is_open)
-    .map((shop) => {
-      if (shop.shop_address_longitude == null || shop.shop_address_latitude == null) {
-        return null
-      }
-      const dist = distanceKmBetween(eventLocation, {
-        longitude: shop.shop_address_longitude,
-        latitude: shop.shop_address_latitude,
-      })
-      const rangeIndex = shop.shop_range_min_orders.findIndex((order) => order?.range != null && order.range >= dist)
-      const min_orders_on_spot = shop.shop_range_min_orders[rangeIndex]?.min_orders ?? 30
-      const unavailable_reasons: PartnerShopUnavailableReason[] = [
-        ...(isWithinShopDeliveryRange(shop, eventLocation) ? [] : (['SHOP_NOT_IN_DELIVERY_AREA'] as const)),
-        ...(startMillis != null ? getShopHoursUnavailableReasons(shop, startMillis) : []),
-      ]
-      return Object.assign(Object.create(Object.getPrototypeOf(shop)), shop, {
-        distance: dist,
-        min_orders_on_spot,
-        unavailable_reasons,
-      }) as T & PartnerShopAvailability
-    })
-    .filter((row): row is T & PartnerShopAvailability => row != null)
-    .sort((a, b) => {
-      const aAvailable = a.unavailable_reasons.length === 0
-      const bAvailable = b.unavailable_reasons.length === 0
-      if (aAvailable !== bAvailable) {
-        return aAvailable ? -1 : 1
-      }
-      return a.distance - b.distance
-    })
-}
-
-/**
- * 郵便番号から解決した位置と開催開始日時に対し、配達・営業条件を満たす店のみを返す。
- * 営業条件は受取枠（開始 30 分前〜開始時刻）が営業時間に少しでも重なるか。
- * 並びは距離の近い順（{@link getPartnerShopsWithAvailability} の注文できる店舗のみ）。
- */
-export function getDeliverablePartnerShopsSorted(
-  eventLocation: EventLocationLatLng | null,
-  eventStartMillis: number | null | undefined,
-  partnerShops: readonly PartnerShop[] | null | undefined,
-): DeliverablePartnerShop[] {
-  if (eventStartMillis == null || eventStartMillis === 0) {
-    return []
-  }
-  return getPartnerShopsWithAvailability(eventLocation, eventStartMillis, partnerShops).filter(
-    (shop) => shop.unavailable_reasons.length === 0,
-  )
-}
-
-/**
- * 指定した shop_id が、開催地・開始日時において配達可能店リストに含まれるか。
- * shop_id が空のときは true（店未選択は別バリデーション）。
- */
-export function isPartnerShopIdDeliverableAt(
-  shopId: string,
-  eventLocation: EventLocationLatLng | null,
-  eventStartMillis: number | null | undefined,
-  partnerShops: readonly PartnerShop[] | null | undefined,
-): boolean {
-  if (shopId === '') {
-    return true
-  }
-  const list = getDeliverablePartnerShopsSorted(eventLocation, eventStartMillis, partnerShops)
-  return list.some((s) => s.shop_id === shopId)
-}
-
-/**
- * 指定した shop_id が距離だけで見て配達圏内に含まれるか（営業時間 / is_approved / is_open は判定しない）。
- * 集約バリデーションで「営業時間外」と「配達圏外」を独立した理由コードに分離するために使う。
- * shop_id が空のときは true（店未選択は別バリデーション）。
- */
-export function isPartnerShopIdInDeliveryRange(
-  shopId: string,
-  eventLocation: EventLocationLatLng | null,
-  partnerShops: readonly PartnerShop[] | null | undefined,
-): boolean {
-  if (shopId === '') {
-    return true
-  }
-  if (eventLocation == null || partnerShops == null) {
-    return false
-  }
-  const shop = partnerShops.find((s) => s.shop_id === shopId)
-  if (shop == null) {
-    return false
-  }
-  return isWithinShopDeliveryRange(shop, eventLocation)
-}
-
 /** {@link getPublicShopList} が店舗に付け足す項目 */
 export type PublicShopListAvailability = {
   /** 開催地からの距離（km）。開催地が無い、または店舗の緯度経度が無いときは null */
   distance: number | null
-  /** 開催地が配達圏内か。開催地が無いときは null（判定しない） */
+  /** 開催地が配達圏内か。開催地が無い・デリバリーを受け付けていないときは null（判定しない） */
   is_deliverable: boolean | null
 }
 
@@ -220,15 +91,22 @@ const compareByDistance = (
   return a.name.localeCompare(b.name, 'ja')
 }
 
+/** 配達できる店舗、判定しない店舗、配達できない店舗の順 */
+const deliverableOrder = (value: boolean | null): number => (value === true ? 0 : value == null ? 1 : 2)
+
 /**
- * 飲食店一覧（/shoplist）向けに、承認済みかつ営業中（`is_approved && is_open`）の店舗を返す（#963）。
- * 開催日時が無いため営業日・営業時間は判定せず、開催地があるときだけ距離で配達圏内かを判定する。
+ * 飲食店一覧（/shoplist）向けに、承認済みかつ営業中（`is_approved && is_open`）で、受け付けている業態がある店舗を返す（#963・03 §4.2.3）。
+ * 開催日時が無いため営業日・営業時間は判定せず、開催地があるときだけデリバリー業態の距離帯で配達圏内かを判定する。
  * 並びは、開催地があるときは配達できる店舗が先、各グループ内は開催地から近い順。
  * 開催地が無いときは {@link PUBLIC_SHOP_LIST_DEFAULT_ORIGIN} から近い順（距離は返さない）。距離不明は最後。
  */
 export function getPublicShopList<T extends PartnerShop>(
   eventLocation: EventLocationLatLng | null,
   partnerShops: readonly T[] | null | undefined,
+  formatsByShopId: ReadonlyMap<
+    string,
+    readonly Pick<PartnerServiceFormat, 'service_format_id' | 'is_accepting' | 'range_min_orders'>[]
+  >,
 ): (T & PublicShopListAvailability)[] {
   if (partnerShops == null) {
     return []
@@ -236,22 +114,29 @@ export function getPublicShopList<T extends PartnerShop>(
   const sortOrigin = eventLocation ?? PUBLIC_SHOP_LIST_DEFAULT_ORIGIN
   return partnerShops
     .filter((shop) => shop.is_approved && shop.is_open)
-    .map((shop) => {
+    .flatMap((shop) => {
+      const formats = (formatsByShopId.get(shop.shop_id) ?? []).filter((format) => format.is_accepting)
+      if (formats.length === 0) {
+        return []
+      }
+      const delivery = formats.find((format) => format.service_format_id === 'delivery')
       const sortDistance = distanceFromShop(sortOrigin, shop)
       const row = Object.assign(Object.create(Object.getPrototypeOf(shop)), shop, {
         distance: eventLocation == null ? null : sortDistance,
-        is_deliverable: eventLocation == null ? null : isWithinShopDeliveryRange(shop, eventLocation),
+        is_deliverable:
+          eventLocation == null || delivery == null
+            ? null
+            : isWithinShopDeliveryRange(shop, delivery.range_min_orders ?? [], eventLocation),
       }) as T & PublicShopListAvailability
-      return { row, sortDistance }
+      return [{ row, sortDistance }]
     })
-    .sort((a, b) => {
-      if (a.row.is_deliverable !== b.row.is_deliverable) {
-        return a.row.is_deliverable === true ? -1 : 1
-      }
-      return compareByDistance(
-        { distance: a.sortDistance, name: a.row.shop_name ?? '' },
-        { distance: b.sortDistance, name: b.row.shop_name ?? '' },
-      )
-    })
+    .sort(
+      (a, b) =>
+        deliverableOrder(a.row.is_deliverable) - deliverableOrder(b.row.is_deliverable) ||
+        compareByDistance(
+          { distance: a.sortDistance, name: a.row.shop_name ?? '' },
+          { distance: b.sortDistance, name: b.row.shop_name ?? '' },
+        ),
+    )
     .map(({ row }) => row)
 }

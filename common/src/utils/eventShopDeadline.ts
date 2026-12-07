@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon'
-import type { PartnerShop } from '../schemas/PartnerShop.js'
+import type { ShopDeadlineSource } from '../schemas/shopHours.js'
 import { SHOP_RESERVATION_APPROVAL_DEADLINE_DAYS } from '../constants/eventReservation.js'
 import { DEFAULT_TIME_ZONE } from './datetime.js'
 
@@ -24,10 +24,7 @@ export type EventDeadlineWritable = {
  * 開催開始日時と店舗の締切ルールから、お店の設定上の注文期限を求める。
  * 開始日時や締切時刻が不正なときは null。
  */
-export function computeShopDeadlineMillis(
-  eventStartMillis: number,
-  shop: Pick<PartnerShop, 'shop_deadline_datetime'>,
-): number | null {
+export function computeShopDeadlineMillis(eventStartMillis: number, shop: ShopDeadlineSource): number | null {
   let dt = DateTime.fromMillis(eventStartMillis, { zone: DEFAULT_TIME_ZONE })
   if (!dt.isValid) {
     return null
@@ -59,10 +56,7 @@ export function resolveEventDeadlineMillis(shopDeadlineMillis: number, organizer
  * 実際に使う期限（`event_deadline_datetime`）を更新する。主催者の指定（`event_organizer_deadline_datetime`）は消さない。
  * 承認後は呼ばない（承認時の期限で固定するため。呼び出し側で下書きに限る）。
  */
-export function updateEventDeadlineFromShop(
-  event: EventDeadlineWritable,
-  shop: Pick<PartnerShop, 'shop_deadline_datetime'>,
-): void {
+export function updateEventDeadlineFromShop(event: EventDeadlineWritable, shop: ShopDeadlineSource): void {
   const shopDeadline = computeShopDeadlineMillis(event.event_start_datetime, shop)
   if (shopDeadline == null) {
     return

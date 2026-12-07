@@ -1,4 +1,5 @@
-import type { PartnerShop } from '../schemas/PartnerShop.js'
+import type { ShopDeadlineSource, ShopTimeSource } from '../schemas/shopHours.js'
+import type { RangeMinOrdersSource } from './partnerShopDeliverable.js'
 import { DateTime } from 'luxon'
 import { convertToTimeString, getDayOfWeek } from './datetime.js'
 
@@ -40,7 +41,7 @@ const toSlot = (start: number, end: number): ShopOpenSlot => ({
  * 店舗ページ向けに、曜日ごとの営業時間を月曜はじまりで返す（#963）。
  * 1 日 2 枠まで。2 枠目は両端がそろっているときだけ返す（{@link getShopOpenRangesOnDay} と同じ扱い）。
  */
-export function getShopWeeklyHours(shop: Pick<PartnerShop, 'shop_time'>): ShopWeeklyHours[] {
+export function getShopWeeklyHours(shop: ShopTimeSource): ShopWeeklyHours[] {
   return SHOP_WEEK_DISPLAY_ORDER.map((dayOfWeek) => {
     const time = shop.shop_time[dayOfWeek]
     if (time == null || !time.is_open) {
@@ -91,8 +92,8 @@ export type ShopDeliveryRange = {
 }
 
 /** 店舗ページ向けに、距離ごとの注文の目安を距離の近い順で返す。最後の要素の range が配達エリアの上限（#963） */
-export function getShopDeliveryRanges(shop: Pick<PartnerShop, 'shop_range_min_orders'>): ShopDeliveryRange[] {
-  return shop.shop_range_min_orders
+export function getShopDeliveryRanges(rangeMinOrders: RangeMinOrdersSource): ShopDeliveryRange[] {
+  return rangeMinOrders
     .flatMap((o) => (o.range != null && o.min_orders != null ? [{ range: o.range, min_orders: o.min_orders }] : []))
     .sort((a, b) => a.range - b.range)
 }
@@ -107,7 +108,7 @@ export type ShopDeadlineRule =
  * 店舗の注文期限の設定を、開催日時に依存しない形で返す（#963）。
  * 締切の計算は {@link updateEventDeadlineFromShop} と同じ解釈（当日は開始時刻からの時間、前日以前は日本時間の時刻）。
  */
-export function getShopDeadlineRule(shop: Pick<PartnerShop, 'shop_deadline_datetime'>): ShopDeadlineRule {
+export function getShopDeadlineRule(shop: ShopDeadlineSource): ShopDeadlineRule {
   const { days_before, time } = shop.shop_deadline_datetime
   if (days_before === 0) {
     const totalMinutes = Math.round(time / 60000)

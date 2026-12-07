@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { TimestampSchema, EpochMillisSchema, NonEmptyStringSchema } from './firebase/index.js'
-import { convertToTimeString } from '../utils/datetime.js'
 
 export const GENRE_ARRAY = [
   '弁当',
@@ -103,21 +102,6 @@ export const GENRE_ARRAY = [
   'その他',
 ] as const
 
-// Epoch Time (ミリ秒）と時刻文字列を相互に変換するスキーマ
-// 本来はstringをDBに保存すべきではないが、旧来の仕様のため、DB からの入出力時に number と string を変換する
-// PartnerShop以外では使用する想定がないので、関数のexportはしない
-const TimeStringSchema = z
-  .number()
-  .nullable()
-  .transform((val) => (val == null ? '' : convertToTimeString(val, 'UTC')))
-const StringTimeSchema = z.string().transform((val) => {
-  const [hour, minute] = val.split(':').map((s) => Number(s))
-  if (isNaN(hour) || isNaN(minute)) {
-    return null
-  }
-  return hour * 60 * 60 * 1000 + minute * 60 * 1000
-})
-
 const PartnerShopDbSchema = z.object({
   createdAt: TimestampSchema,
   updatedAt: TimestampSchema,
@@ -128,32 +112,11 @@ const PartnerShopDbSchema = z.object({
   shop_address_detail: z.string().nonempty(),
   shop_address_latitude: z.number().positive(),
   shop_address_longitude: z.number().positive(),
-  shop_deadline_datetime: z.object({
-    days_before: z.number().int().nonnegative(),
-    time: z.number().int(),
-  }),
   shop_description: z.string().nonempty(),
   shop_email: z.string().email().nonempty(),
   shop_genre: z.enum(GENRE_ARRAY),
   shop_phone: z.string().nonempty(),
   shop_postcode: z.string().nonempty(),
-  shop_range_min_orders: z.array(
-    z.object({
-      range: z.number().positive().nullable(),
-      min_orders: z.number().int().positive().nullable(),
-    }),
-  ),
-  shop_time: z
-    .array(
-      z.object({
-        is_open: z.boolean(),
-        time_start: TimeStringSchema.pipe(z.string().nonempty()),
-        time_end: TimeStringSchema.pipe(z.string().nonempty()),
-        time_start2: TimeStringSchema.pipe(z.string()),
-        time_end2: TimeStringSchema.pipe(z.string()),
-      }),
-    )
-    .length(7),
   min_orders_on_spot: z.number().nonnegative(),
   is_approved: z.boolean(),
   is_open: z.boolean(),
@@ -176,51 +139,6 @@ const PartnerShopAppSchema = z.object({
   // Default
   is_approved: z.boolean().default(false),
   is_open: z.boolean().default(false),
-  shop_deadline_datetime: z
-    .object({
-      days_before: z.number().int().nonnegative(),
-      time: z.number().int(),
-    })
-    .default({
-      days_before: 1,
-      time: 53100000,
-    }),
-  shop_range_min_orders: z
-    .array(
-      z.object({
-        // 本当は nullable にはしたくないが、初期実装を踏襲
-        range: z.number().positive().nullable(),
-        min_orders: z.number().int().positive().nullable(),
-      }),
-    )
-    .default([
-      { range: 2, min_orders: 4 },
-      { range: 5, min_orders: 6 },
-      { range: 10, min_orders: 8 },
-    ]),
-  shop_time: z
-    .array(
-      z.object({
-        is_open: z.boolean(),
-        // TODO 文字列ではなく数字にする
-        time_start: StringTimeSchema.pipe(z.number()),
-        time_end: StringTimeSchema.pipe(z.number()),
-        // 本当は nonempty にしたいところだが、初期実装を踏襲
-        time_start2: StringTimeSchema,
-        time_end2: StringTimeSchema,
-      }),
-    )
-    .length(7)
-    .default(
-      Array(7).fill({
-        is_open: true,
-        // タイムゾーンに関係ないローカルタイム
-        time_start: '06:00',
-        time_end: '23:00',
-        time_start2: '',
-        time_end2: '',
-      }),
-    ),
   min_orders_on_spot: z.number().nonnegative().default(30),
   shop_address_base: z.string().default(''),
   shop_address_detail: z.string().default(''),
@@ -261,21 +179,6 @@ export class PartnerShop {
   // Default
   is_approved!: boolean
   is_open!: boolean
-  shop_deadline_datetime!: {
-    days_before: number
-    time: number
-  }
-  shop_range_min_orders!: {
-    range: number
-    min_orders: number
-  }[]
-  shop_time!: {
-    is_open: boolean
-    time_start: number
-    time_end: number
-    time_start2: number | null
-    time_end2: number | null
-  }[]
   min_orders_on_spot!: number
   // Optional
   shop_address_base?: string

@@ -1,90 +1,134 @@
 import { describe, expect, it } from 'vitest'
-import { PartnerServiceFormat, findServiceFormatCombinationError } from './PartnerServiceFormat.js'
+import {
+  PartnerServiceFormat,
+  findServiceFormatContentError,
+  getServiceFormatMenuListIds,
+  hasPart2Hours,
+  isDayHoursValid,
+  toDayHoursSource,
+  type DayHoursSource,
+  type PartnerServiceFormatSource,
+  type ServiceFormatType,
+} from './PartnerServiceFormat.js'
 
-const delivery = (overrides: Partial<PartnerServiceFormat> = {}) =>
-  new PartnerServiceFormat('partner-1', 'shop-1', 'sf-1', {
-    name: '平日ランチ デリバリー',
-    service_format: 'delivery',
-    weekdays: [3, 1, 2],
-    time_start: '11:00',
-    time_end: '14:00',
-    menu_list_ids: ['list-1'],
-    order_deadline: { kind: 'days_before', days_before: 1, time: '15:00' },
-    ...overrides,
-  })
+const HOUR = 60 * 60 * 1000
 
-const takeout = (overrides: Partial<PartnerServiceFormat> = {}) =>
-  delivery({
-    name: 'テイクアウト',
-    service_format: 'takeout',
-    order_deadline: { kind: 'minutes_before', minutes_before: 60 },
+const day = (start: string, end: string, start2 = '', end2 = '', isOpen = true): DayHoursSource => ({
+  is_open: isOpen,
+  time_start: start,
+  time_end: end,
+  time_start2: start2,
+  time_end2: end2,
+})
+const everyDay = (start: string, end: string, start2 = '', end2 = ''): DayHoursSource[] =>
+  Array.from({ length: 7 }, () => day(start, end, start2, end2))
+
+const make = (type: ServiceFormatType, overrides: PartnerServiceFormatSource = {}) =>
+  new PartnerServiceFormat('partner-1', 'shop-1', type, {
+    is_accepting: true,
+    hours: everyDay('11:00', '14:00'),
+    ...(type === 'eatin' ? { menu_list_ids_by_part: { part1: ['lunch'], part2: [] } } : { menu_list_id: 'list-1' }),
     ...overrides,
   })
 
 describe('PartnerServiceFormat', () => {
-  it('デリバリーは保存でき、配達主体 shop が付き、曜日は昇順になる', () => {
-    const format = delivery()
-    expect(format.isValidForDatabase()).toBe(true)
+  it('営業時間を DB では HH:mm、アプリではミリ秒で持つ', () => {
+    const format = make('delivery', { hours: everyDay('11:00', '14:00', '17:00', '21:00') })
+    expect(format.hours[0]).toEqual({
+      is_open: true,
+      time_start: 11 * HOUR,
+      time_end: 14 * HOUR,
+      time_start2: 17 * HOUR,
+      time_end2: 21 * HOUR,
+    })
     const out = format.toFirestore()
-    expect(out.delivery_provider).toBe('shop')
-    expect(out.weekdays).toEqual([1, 2, 3])
-    expect(out.shop_id).toBe('shop-1')
+    expect(out.hours[0]).toEqual(day('11:00', '14:00', '17:00', '21:00'))
+    expect(out.service_format).toBe('delivery')
+    expect(toDayHoursSource(format.hours)).toEqual(everyDay('11:00', '14:00', '17:00', '21:00'))
   })
 
-  it('テイクアウト・イートインには配達主体を付けない', () => {
-    expect(takeout().toFirestore()).not.toHaveProperty('delivery_provider')
-    expect(takeout({ service_format: 'eatin' }).toFirestore()).not.toHaveProperty('delivery_provider')
+  it('種類に合わない項目は読み込まず、足りない項目は既定値で埋める', () => {
+    const delivery = make('delivery')
+    expect(delivery.range_min_orders?.length).toBeGreaterThan(0)
+    expect(delivery.toFirestore()).not.toHaveProperty('menu_list_ids_by_part')
+
+    const takeout = make('takeout', { range_min_orders: [{ range: 1, min_orders: 1 }] })
+    expect(takeout.range_min_orders).toBeUndefined()
+    expect(takeout.toFirestore()).not.toHaveProperty('range_min_orders')
+
+    const eatin = make('eatin', { menu_list_id: 'x' })
+    expect(eatin.menu_list_id).toBeUndefined()
+    expect(eatin.toFirestore().menu_list_ids_by_part).toEqual({ part1: ['lunch'], part2: [] })
   })
 
-  it('期限の種類が種別に合わなければ保存できない', () => {
-    expect(delivery({ order_deadline: { kind: 'minutes_before', minutes_before: 30 } }).isValidForDatabase()).toBe(
-      false,
-    )
-    expect(
-      takeout({ order_deadline: { kind: 'days_before', days_before: 1, time: '15:00' } }).isValidForDatabase(),
-    ).toBe(false)
+  it('受け付けないときはメニューリストや営業日が無くても保存できる', () => {
+    const format = new PartnerServiceFormat('partner-1', 'shop-1', 'takeout', {
+      is_accepting: false,
+      hours: Array.from({ length: 7 }, () => day('11:00', '14:00', '', '', false)),
+    })
+    expect(format.isValidForDatabase()).toBe(true)
   })
 
-  it('終了が開始より後でなければ保存できない', () => {
-    expect(delivery({ time_end: '11:00' }).isValidForDatabase()).toBe(false)
-    expect(delivery({ time_start: '20:00', time_end: '10:00' }).isValidForDatabase()).toBe(false)
-  })
-
-  it('24:00 は保存できない', () => {
-    expect(delivery({ time_end: '24:00' }).isValidForDatabase()).toBe(false)
-  })
-
-  it('曜日・メニューリストは 1 つ以上で重複なし', () => {
-    expect(delivery({ weekdays: [] }).isValidForDatabase()).toBe(false)
-    expect(delivery({ weekdays: [1, 1] }).isValidForDatabase()).toBe(false)
-    expect(delivery({ menu_list_ids: [] }).isValidForDatabase()).toBe(false)
-    expect(delivery({ menu_list_ids: ['list-1', 'list-1'] }).isValidForDatabase()).toBe(false)
-    expect(delivery({ menu_list_ids: ['list-1', 'list-2'] }).isValidForDatabase()).toBe(true)
-  })
-
-  it('期限の範囲（日前 0〜14、分前 1〜10080）と 1 注文の最大個数（1〜100）', () => {
-    expect(
-      delivery({ order_deadline: { kind: 'days_before', days_before: 14, time: '00:00' } }).isValidForDatabase(),
-    ).toBe(true)
-    expect(takeout({ order_deadline: { kind: 'minutes_before', minutes_before: 10080 } }).isValidForDatabase()).toBe(
-      true,
-    )
-    expect(() => takeout({ order_deadline: { kind: 'minutes_before', minutes_before: 0 } })).toThrow()
-    expect(delivery({ max_quantity_per_order: 100 }).isValidForDatabase()).toBe(true)
-    expect(() => delivery({ max_quantity_per_order: 101 })).toThrow()
+  it('不正な中身は保存できない', () => {
+    expect(make('delivery', { menu_list_id: undefined }).isValidForDatabase()).toBe(false)
+    expect(() => make('delivery', { menu_list_id: undefined }).toFirestore()).toThrow()
   })
 })
 
-describe('findServiceFormatCombinationError', () => {
-  it('テイクアウトに配達主体があれば delivery_provider', () => {
+describe('findServiceFormatContentError', () => {
+  it.each([
+    ['正しい中身', make('delivery'), null],
+    ['受け付けるのにメニューリストが無い', make('takeout', { menu_list_id: undefined }), 'menu_list_required'],
+    [
+      '受け付けるのに営業日が無い',
+      make('delivery', { hours: Array.from({ length: 7 }, () => day('11:00', '14:00', '', '', false)) }),
+      'no_open_day',
+    ],
+    ['終了が開始より前', make('delivery', { hours: everyDay('14:00', '11:00') }), 'hours_order'],
+    ['第2部が第1部と重なる', make('delivery', { hours: everyDay('11:00', '14:00', '13:00', '15:00') }), 'hours_order'],
+    [
+      'イートインで第2部の時間があるのに第2部のリストが無い',
+      make('eatin', { hours: everyDay('11:00', '14:00', '17:00', '22:00') }),
+      'part2_menu_list_required',
+    ],
+    [
+      'イートインで第1部のリストが無い',
+      make('eatin', { menu_list_ids_by_part: { part1: [], part2: [] } }),
+      'menu_list_required',
+    ],
+    ['注文期限が 15 日前', make('delivery', { order_deadline: { days_before: 15, time: 0 } }), 'days_before'],
+  ])('%s', (_label, format, expected) => {
+    expect(findServiceFormatContentError(format)).toBe(expected)
+  })
+
+  it('デリバリー以外の距離帯、イートインの menu_list_id は付けられない', () => {
+    expect(findServiceFormatContentError({ ...make('takeout'), range_min_orders: [] })).toBe('field_not_allowed')
+    expect(findServiceFormatContentError({ ...make('eatin'), menu_list_id: 'x' })).toBe('field_not_allowed')
     expect(
-      findServiceFormatCombinationError({
-        service_format: 'takeout',
-        time_start: '11:00',
-        time_end: '14:00',
-        order_deadline: { kind: 'minutes_before', minutes_before: 30 },
-        delivery_provider: 'shop',
-      }),
-    ).toBe('delivery_provider')
+      findServiceFormatContentError({ ...make('delivery'), menu_list_ids_by_part: { part1: [], part2: [] } }),
+    ).toBe('field_not_allowed')
+  })
+})
+
+describe('営業時間・メニューリストの補助', () => {
+  it('第2部は第1部の終了ちょうどから始めてよい。片方だけの第2部は不可', () => {
+    const base = { is_open: true, time_start: 11 * HOUR, time_end: 14 * HOUR }
+    expect(isDayHoursValid({ ...base, time_start2: 14 * HOUR, time_end2: 15 * HOUR })).toBe(true)
+    expect(isDayHoursValid({ ...base, time_start2: 17 * HOUR, time_end2: null })).toBe(false)
+    expect(isDayHoursValid({ ...base, is_open: false, time_end: 0, time_start2: null, time_end2: null })).toBe(true)
+  })
+
+  it('営業する曜日に第2部があるか', () => {
+    expect(hasPart2Hours(make('eatin').hours)).toBe(false)
+    expect(hasPart2Hours(make('eatin', { hours: everyDay('11:00', '14:00', '17:00', '22:00') }).hours)).toBe(true)
+  })
+
+  it('業態で使うメニューリストを重複なしで返す', () => {
+    expect(getServiceFormatMenuListIds(make('delivery'))).toEqual(['list-1'])
+    expect(getServiceFormatMenuListIds({ menu_list_ids_by_part: { part1: ['a', 'b'], part2: ['b', 'c'] } })).toEqual([
+      'a',
+      'b',
+      'c',
+    ])
   })
 })

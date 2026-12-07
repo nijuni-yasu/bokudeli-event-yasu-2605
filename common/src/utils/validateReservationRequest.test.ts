@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { Event } from '../schemas/Event.js'
 import { EventMenu } from '../schemas/EventMenu.js'
 import { PartnerShop } from '../schemas/PartnerShop.js'
-import { PartnerServiceFormat } from '../schemas/PartnerServiceFormat.js'
+import {
+  PartnerServiceFormat,
+  type DayHoursSource,
+  type PartnerServiceFormatSource,
+  type ServiceFormatType,
+} from '../schemas/PartnerServiceFormat.js'
 import { User } from '../schemas/User.js'
 import { UserPersonalInformation } from '../schemas/UserPersonalInformation.js'
 import { EVENT_RESERVATION_LEAD_TIME_DAYS } from '../constants/eventReservation.js'
@@ -33,6 +38,27 @@ function makeShop(shopId: string, lat: number, lon: number, overrides: Partial<P
     is_approved: true,
     is_open: true,
     shop_name: `Shop ${shopId}`,
+    ...overrides,
+  })
+}
+
+/** 全曜日、第1部 start〜end（第2部なし） */
+function everyDay(start: string, end: string): DayHoursSource[] {
+  return Array.from({ length: 7 }, () => ({
+    is_open: true,
+    time_start: start,
+    time_end: end,
+    time_start2: '',
+    time_end2: '',
+  }))
+}
+
+/** 受け付ける業態。既定はデリバリー、毎日 06:00〜23:00、メニューリスト list-1 */
+function makeFormat(type: ServiceFormatType = 'delivery', overrides: PartnerServiceFormatSource = {}) {
+  return new PartnerServiceFormat('partner1', 'shop1', type, {
+    is_accepting: true,
+    hours: everyDay('06:00', '23:00'),
+    ...(type === 'eatin' ? { menu_list_ids_by_part: { part1: ['list-1'], part2: [] } } : { menu_list_id: 'list-1' }),
     ...overrides,
   })
 }
@@ -105,7 +131,7 @@ function buildInput(overrides: Partial<ValidateReservationRequestInput> = {}): V
     authEmail: null,
     eventMenus: [makeMenu('menu1')],
     partnerShops: [shop],
-    serviceFormats: [],
+    serviceFormats: [makeFormat()],
     location: tokyoStation,
     nowMillis: nowJst(),
     ...overrides,
@@ -163,7 +189,7 @@ describe('validateReservationRequest - 店舗', () => {
     expect(result.reasonCodes).toContain('SHOP_NOT_FOUND')
     expect(result.reasonCodes).not.toContain('SHOP_NOT_APPROVED')
     expect(result.reasonCodes).not.toContain('SHOP_CLOSED')
-    expect(result.reasonCodes).not.toContain('SHOP_NOT_OPEN')
+    expect(result.reasonCodes).not.toContain('SERVICE_FORMAT_NOT_OPEN')
     expect(result.reasonCodes).not.toContain('SHOP_NOT_IN_DELIVERY_AREA')
   })
 
@@ -178,7 +204,7 @@ describe('validateReservationRequest - 店舗', () => {
     expect(result.reasonCodes).toContain('SHOP_NOT_FOUND')
     expect(result.reasonCodes).not.toContain('SHOP_NOT_APPROVED')
     expect(result.reasonCodes).not.toContain('SHOP_CLOSED')
-    expect(result.reasonCodes).not.toContain('SHOP_NOT_OPEN')
+    expect(result.reasonCodes).not.toContain('SERVICE_FORMAT_NOT_OPEN')
     expect(result.reasonCodes).not.toContain('SHOP_NOT_IN_DELIVERY_AREA')
   })
 
@@ -204,7 +230,7 @@ describe('validateReservationRequest - 店舗', () => {
     expect(result.reasonCodes).toEqual(['SHOP_CLOSED'])
   })
 
-  it('開始時刻が営業時間外なら SHOP_NOT_OPEN（距離が範囲内なら SHOP_NOT_IN_DELIVERY_AREA は付かない）', () => {
+  it('開始時刻が業態の営業時間外なら SERVICE_FORMAT_NOT_OPEN（距離が範囲内なら SHOP_NOT_IN_DELIVERY_AREA は付かない）', () => {
     const earlyMorning = DateTime.fromObject(
       { year: 2026, month: 6, day: 4, hour: 5, minute: 0 },
       { zone: 'Asia/Tokyo' },
@@ -212,7 +238,7 @@ describe('validateReservationRequest - 店舗', () => {
     const result = validateReservationRequest(buildInput({ event: makeEvent({ event_start_datetime: earlyMorning }) }))
     expect(result.ok).toBe(false)
     if (result.ok) return
-    expect(result.reasonCodes).toContain('SHOP_NOT_OPEN')
+    expect(result.reasonCodes).toContain('SERVICE_FORMAT_NOT_OPEN')
     expect(result.reasonCodes).not.toContain('SHOP_NOT_IN_DELIVERY_AREA')
   })
 
@@ -430,7 +456,7 @@ describe('validateReservationRequest - ソート順・重複排除', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     const codes = result.reasonCodes
-    const idxShopOpen = codes.indexOf('SHOP_NOT_OPEN')
+    const idxShopOpen = codes.indexOf('SERVICE_FORMAT_NOT_OPEN')
     const idxNoMenu = codes.indexOf('NO_ORDERABLE_MENU_SELECTED')
     const idxApplicant = codes.indexOf('APPLICANT_USER_NAME_MISSING')
     const idxOrganizer = codes.indexOf('ORGANIZER_FULLNAME_MISSING')
@@ -450,7 +476,7 @@ describe('validateReservationRequest - ソート順・重複排除', () => {
 })
 
 describe('validateReservationRequest - 受取時刻（#1427）', () => {
-  /** 開催 6/4 12:00〜13:00、既定のお店は 06:00〜23:00 営業 */
+  /** 開催 6/4 12:00〜13:00、既定のデリバリー業態は 06:00〜23:00 営業 */
   const at = (hour: number, minute = 0) =>
     DateTime.fromObject({ year: 2026, month: 6, day: 4, hour, minute }, { zone: 'Asia/Tokyo' }).toMillis()
 
@@ -465,11 +491,10 @@ describe('validateReservationRequest - 受取時刻（#1427）', () => {
   })
 
   it('お店が営業時間を変えて範囲外になった指定は PICKUP_END_OUT_OF_RANGE', () => {
-    const shop = makeShop('shop1', tokyoStation.latitude, tokyoStation.longitude)
     // 営業開始を 11:30 に遅らせる → 11:00 の受取時刻は範囲外
-    shop.shop_time = shop.shop_time.map((t) => ({ ...t, time_start: 11.5 * 60 * 60 * 1000 }))
+    const format = makeFormat('delivery', { hours: everyDay('11:30', '23:00') })
     const result = validateReservationRequest(
-      buildInput({ event: makeEvent({ event_pickup_end_datetime: at(11) }), partnerShops: [shop] }),
+      buildInput({ event: makeEvent({ event_pickup_end_datetime: at(11) }), serviceFormats: [format] }),
     )
     expect(result).toEqual({ ok: false, reasonCodes: ['PICKUP_END_OUT_OF_RANGE'] })
   })
@@ -493,9 +518,9 @@ describe('validateReservationRequest - 主催者の注文期限（#1797）', () 
   /** いま 6/1 09:00 → 指定できるのは 6/3 09:00 より後。お店の期限は前日 18:00（6/3 18:00） */
   const at = (day: number, hour: number, minute = 0) =>
     DateTime.fromObject({ year: 2026, month: 6, day, hour, minute }, { zone: 'Asia/Tokyo' }).toMillis()
-  const shopWithDeadline = () =>
-    makeShop('shop1', tokyoStation.latitude, tokyoStation.longitude, {
-      shop_deadline_datetime: {
+  const formatWithDeadline = () =>
+    makeFormat('delivery', {
+      order_deadline: {
         days_before: 1,
         time: DateTime.fromObject({ year: 2020, month: 1, day: 1, hour: 18 }, { zone: 'Asia/Tokyo' }).toMillis(),
       },
@@ -504,12 +529,12 @@ describe('validateReservationRequest - 主催者の注文期限（#1797）', () 
     validateReservationRequest(
       buildInput({
         event: makeEvent({ event_organizer_deadline_datetime: organizer, event_deadline_datetime: organizer }),
-        partnerShops: [shopWithDeadline()],
+        serviceFormats: [formatWithDeadline()],
       }),
     )
 
   it('未指定なら注文期限のチェックをしない', () => {
-    expect(validateReservationRequest(buildInput({ partnerShops: [shopWithDeadline()] }))).toEqual({ ok: true })
+    expect(validateReservationRequest(buildInput({ serviceFormats: [formatWithDeadline()] }))).toEqual({ ok: true })
   })
 
   it('お店の承認期限より後・お店の期限より前の 15 分刻みなら ok', () => {
@@ -525,81 +550,105 @@ describe('validateReservationRequest - 主催者の注文期限（#1797）', () 
   })
 })
 
-describe('業態のある店舗（#2564）', () => {
+describe('業態（#2564）', () => {
   // 開催は 2026/06/04（木）12:00〜13:00
   const at = (hour: number, minute = 0): number =>
     DateTime.fromObject({ year: 2026, month: 6, day: 4, hour, minute }, { zone: 'Asia/Tokyo' }).toMillis()
-  const makeFormat = (overrides: Partial<PartnerServiceFormat> = {}) =>
-    new PartnerServiceFormat('partner1', 'shop1', 'sf-1', {
-      name: 'ランチ',
-      service_format: 'eatin',
-      weekdays: [4],
-      time_start: '11:00',
-      time_end: '14:00',
-      menu_list_ids: ['list-1'],
-      order_deadline: { kind: 'minutes_before', minutes_before: 60 },
+  const formatEvent = (type: ServiceFormatType, overrides: Partial<Event> = {}) =>
+    makeEvent({ service_format_id: type, menu_list_id: 'list-1', ...overrides })
+  // 大阪にあるので配達範囲外
+  const farShop = makeShop('shop1', osakaStation.latitude, osakaStation.longitude)
+  const lunchEatin = (overrides: PartnerServiceFormatSource = {}) =>
+    makeFormat('eatin', {
+      hours: Array.from({ length: 7 }, () => ({
+        is_open: true,
+        time_start: '11:00',
+        time_end: '14:00',
+        time_start2: '17:00',
+        time_end2: '22:00',
+      })),
+      menu_list_ids_by_part: { part1: ['list-1'], part2: ['list-2'] },
       ...overrides,
     })
-  const formatEvent = (overrides: Partial<Event> = {}) =>
-    makeEvent({ service_format_id: 'sf-1', menu_list_id: 'list-1', ...overrides })
-  // 早朝しか営業しない（営業時間の判定に使われないことの確認用）。大阪にあるので配達範囲外
-  const farShop = makeShop('shop1', osakaStation.latitude, osakaStation.longitude)
 
-  it('業態のある店舗で業態を選んでいなければ SERVICE_FORMAT_REQUIRED', () => {
-    const result = validateReservationRequest(buildInput({ serviceFormats: [makeFormat()] }))
-    expect(result).toEqual({ ok: false, reasonCodes: ['SERVICE_FORMAT_REQUIRED'] })
+  it('service_format_id の無い下書きはデリバリー業態で検査し、メニューリストは見ない', () => {
+    expect(validateReservationRequest(buildInput())).toEqual({ ok: true })
+    expect(validateReservationRequest(buildInput({ serviceFormats: [] }))).toEqual({
+      ok: false,
+      reasonCodes: ['SERVICE_FORMAT_NOT_FOUND'],
+    })
   })
 
   it('イートイン・テイクアウトは配達範囲を見ない', () => {
     expect(
       validateReservationRequest(
-        buildInput({ event: formatEvent(), partnerShops: [farShop], serviceFormats: [makeFormat()] }),
+        buildInput({ event: formatEvent('eatin'), partnerShops: [farShop], serviceFormats: [lunchEatin()] }),
       ),
     ).toEqual({ ok: true })
   })
 
-  it('デリバリーは配達範囲を見る', () => {
-    const delivery = makeFormat({
-      service_format: 'delivery',
-      order_deadline: { kind: 'days_before', days_before: 1, time: '15:00' },
-    })
+  it('デリバリーは業態の距離帯で配達範囲を見る', () => {
     const result = validateReservationRequest(
-      buildInput({ event: formatEvent(), partnerShops: [farShop], serviceFormats: [delivery] }),
+      buildInput({ event: formatEvent('delivery'), partnerShops: [farShop], serviceFormats: [makeFormat()] }),
     )
     expect(result).toEqual({ ok: false, reasonCodes: ['SHOP_NOT_IN_DELIVERY_AREA'] })
   })
 
-  it('曜日・時間帯が業態に合わなければ SERVICE_FORMAT_NOT_OPEN', () => {
-    expect(
-      validateReservationRequest(buildInput({ event: formatEvent(), serviceFormats: [makeFormat({ weekdays: [1] })] })),
-    ).toEqual({ ok: false, reasonCodes: ['SERVICE_FORMAT_NOT_OPEN'] })
+  it('業態が受け付けていなければ SERVICE_FORMAT_NOT_FOUND', () => {
     expect(
       validateReservationRequest(
-        buildInput({ event: formatEvent(), serviceFormats: [makeFormat({ time_start: '17:00', time_end: '20:00' })] }),
+        buildInput({
+          event: formatEvent('delivery'),
+          serviceFormats: [makeFormat('delivery', { is_accepting: false })],
+        }),
       ),
-    ).toEqual({ ok: false, reasonCodes: ['SERVICE_FORMAT_NOT_OPEN'] })
+    ).toEqual({ ok: false, reasonCodes: ['SERVICE_FORMAT_NOT_FOUND'] })
   })
 
-  it('テイクアウトは受取時刻で時間帯を判定する', () => {
-    const takeout = makeFormat({ service_format: 'takeout', time_start: '10:00', time_end: '11:30' })
-    expect(validateReservationRequest(buildInput({ event: formatEvent(), serviceFormats: [takeout] }))).toEqual({
+  it('イートインは開始〜終了が同じ部に収まらなければ SERVICE_FORMAT_NOT_OPEN', () => {
+    const event = formatEvent('eatin', { event_start_datetime: at(13, 30), event_end_datetime: at(15) })
+    expect(validateReservationRequest(buildInput({ event, serviceFormats: [lunchEatin()] }))).toEqual({
+      ok: false,
+      reasonCodes: ['SERVICE_FORMAT_NOT_OPEN', 'MENU_LIST_NOT_IN_SERVICE_FORMAT'],
+    })
+  })
+
+  it('イートインは開始時刻の部のメニューリストだけ選べる', () => {
+    const dinner = formatEvent('eatin', {
+      event_start_datetime: at(18),
+      event_end_datetime: at(20),
+      event_deadline_datetime: at(18) - 24 * 60 * 60 * 1000,
+    })
+    expect(validateReservationRequest(buildInput({ event: dinner, serviceFormats: [lunchEatin()] }))).toEqual({
+      ok: false,
+      reasonCodes: ['MENU_LIST_NOT_IN_SERVICE_FORMAT'],
+    })
+    expect(
+      validateReservationRequest(
+        buildInput({ event: { ...dinner, menu_list_id: 'list-2' } as Event, serviceFormats: [lunchEatin()] }),
+      ),
+    ).toEqual({ ok: true })
+  })
+
+  it('テイクアウトは受取時刻で部を判定する', () => {
+    const takeout = makeFormat('takeout', { hours: everyDay('10:00', '11:30') })
+    expect(
+      validateReservationRequest(buildInput({ event: formatEvent('takeout'), serviceFormats: [takeout] })),
+    ).toEqual({
       ok: false,
       reasonCodes: ['SERVICE_FORMAT_NOT_OPEN'],
     })
     expect(
       validateReservationRequest(
-        buildInput({ event: formatEvent({ event_pickup_end_datetime: at(11) }), serviceFormats: [takeout] }),
+        buildInput({ event: formatEvent('takeout', { event_pickup_end_datetime: at(11) }), serviceFormats: [takeout] }),
       ),
     ).toEqual({ ok: true })
   })
 
-  it('業態が見つからない・メニューリストが業態のものでなければ申請できない', () => {
-    expect(
-      validateReservationRequest(buildInput({ event: formatEvent({ service_format_id: 'gone' }), serviceFormats: [] })),
-    ).toEqual({ ok: false, reasonCodes: ['SERVICE_FORMAT_NOT_FOUND'] })
+  it('メニューリストが業態のものでなければ MENU_LIST_NOT_IN_SERVICE_FORMAT', () => {
     expect(
       validateReservationRequest(
-        buildInput({ event: formatEvent({ menu_list_id: 'other' }), serviceFormats: [makeFormat()] }),
+        buildInput({ event: formatEvent('delivery', { menu_list_id: 'other' }), serviceFormats: [makeFormat()] }),
       ),
     ).toEqual({ ok: false, reasonCodes: ['MENU_LIST_NOT_IN_SERVICE_FORMAT'] })
   })

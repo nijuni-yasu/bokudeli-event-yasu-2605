@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon'
-import { PartnerShop } from '../schemas/PartnerShop.js'
+import type { ShopTimeSource } from '../schemas/shopHours.js'
 
 // Default をハードコーディングする運用は危険なので取り扱いには注意すること
 // (このファイルのみに限定しておき、将来的に動的な対応が必要になった際に影響範囲が最小限になるようにする)
@@ -265,7 +265,12 @@ export function getDayOfMonth(millis: number, zone = DEFAULT_TIME_ZONE, locale =
  * @param locale ロケール
  * @returns
  */
-export function isInShopTime(targetTime: number, shop: PartnerShop, zone = DEFAULT_TIME_ZONE, locale = DEFAULT_LOCALE) {
+export function isInShopTime(
+  targetTime: number,
+  shop: ShopTimeSource,
+  zone = DEFAULT_TIME_ZONE,
+  locale = DEFAULT_LOCALE,
+) {
   const targetDayOfWeek = getDayOfWeek(targetTime, zone, locale)
   const targetDayMidnight = getStartOfDay(targetTime, zone)
   return shop.shop_time.some((shopTime, dayOfWeek) => {
@@ -292,7 +297,7 @@ export type ShopOpenRange = {
  */
 export function getShopOpenRangesOnDay(
   targetTime: number,
-  shop: PartnerShop,
+  shop: ShopTimeSource,
   zone = DEFAULT_TIME_ZONE,
   locale = DEFAULT_LOCALE,
 ): ShopOpenRange[] {
@@ -311,7 +316,7 @@ export function getShopOpenRangesOnDay(
 /** 指定日時を含む日が店舗の定休日か */
 export function isShopClosedOnDay(
   targetTime: number,
-  shop: PartnerShop,
+  shop: ShopTimeSource,
   zone = DEFAULT_TIME_ZONE,
   locale = DEFAULT_LOCALE,
 ): boolean {
@@ -326,7 +331,7 @@ export function isShopClosedOnDay(
 export function isTimeRangeOverlappingShopTime(
   rangeStart: number,
   rangeEnd: number,
-  shop: PartnerShop,
+  shop: ShopTimeSource,
   zone = DEFAULT_TIME_ZONE,
   locale = DEFAULT_LOCALE,
 ): boolean {

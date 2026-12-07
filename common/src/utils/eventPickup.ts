@@ -1,5 +1,5 @@
 import { PICKUP_STEP_MILLIS, PICKUP_WINDOW_MILLIS } from '../constants/eventPickup.js'
-import type { PartnerShop } from '../schemas/PartnerShop.js'
+import type { ShopTimeSource } from '../schemas/shopHours.js'
 import {
   DEFAULT_TIME_ZONE,
   getDayOfWeek,
@@ -21,7 +21,7 @@ export function getPickupWindowFromEventStart(eventStartMillis: number): ShopOpe
  * 受取枠が店舗の営業時間に少しでも重なるか。
  * 店舗選択画面・下書きの自動解除・保存前チェック・予約申請チェックで共通に使う（#1534）。
  */
-export function isPickupWindowInShopTime(eventStartMillis: number, shop: PartnerShop): boolean {
+export function isPickupWindowInShopTime(eventStartMillis: number, shop: EventPickupShopTimeSource): boolean {
   const window = getPickupWindowFromEventStart(eventStartMillis)
   return isTimeRangeOverlappingShopTime(window.start, window.end, shop)
 }
@@ -30,7 +30,10 @@ export function isPickupWindowInShopTime(eventStartMillis: number, shop: Partner
  * 開始日時と同じ日に、受取枠が営業時間に重なる開始時刻の範囲を返す（営業時間外の店舗に「この開始時刻なら注文できる」と案内する用）。
  * 営業 open.start〜open.end の枠に対し、開始時刻 open.start〜open.end + 受取枠 の範囲。重なる範囲はまとめる。定休日なら空配列。
  */
-export function getOrderableEventStartRangesOnDay(eventStartMillis: number, shop: PartnerShop): ShopOpenRange[] {
+export function getOrderableEventStartRangesOnDay(
+  eventStartMillis: number,
+  shop: EventPickupShopTimeSource,
+): ShopOpenRange[] {
   const ranges = getShopOpenRangesOnDay(eventStartMillis, shop)
     .map((open) => ({ start: open.start, end: open.end + PICKUP_WINDOW_MILLIS }))
     .sort((a, b) => a.start - b.start)
@@ -59,7 +62,7 @@ export type EventPickupRangeSource = EventPickupSource & {
   event_deadline_datetime: number
 }
 
-export type EventPickupShopTimeSource = Pick<PartnerShop, 'shop_time'>
+export type EventPickupShopTimeSource = ShopTimeSource
 
 /** 主催者が受取時刻を指定しているか */
 export function isEventPickupEndSpecified(event: EventPickupSource): boolean {

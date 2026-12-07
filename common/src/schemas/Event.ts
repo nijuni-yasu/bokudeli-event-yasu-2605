@@ -9,6 +9,7 @@ import {
   DocumentReference,
 } from './firebase/index.js'
 import { getStartOfDay } from '../utils/datetime.js'
+import { ServiceFormatTypeSchema, type ServiceFormatType } from './PartnerServiceFormat.js'
 import { computeEventFullAddress } from '../utils/splitAddress.js'
 
 export const EVENT_PAYMENT_VALUES = ['user_advance', 'user_on_day', 'community_bill', 'enterprise_subsidy'] as const
@@ -97,9 +98,9 @@ export const EventDbSchema = z.object({
   event_deadline_datetime: TimestampSchema,
   partner_id: z.string().nonempty(),
   shop_id: z.string().nonempty(),
-  /** 店舗の業態（#2563 / #2564）。業態のある店舗のイベントで使う。業態のない店舗のイベントには無い */
-  service_format_id: optionalDeleteField(NonEmptyStringSchema),
-  /** 業態の menu_list_ids から選んだメニューリスト */
+  /** 店舗の業態（#2563 / #2564）。v2.18 より前のイベントには無い（デリバリーとして扱う） */
+  service_format_id: optionalDeleteField(ServiceFormatTypeSchema),
+  /** イベントのメニューリスト。デリバリー・テイクアウトは業態のリスト、イートインは部のリストから選んだもの */
   menu_list_id: optionalDeleteField(NonEmptyStringSchema),
   shop_name: z.string().nonempty(),
   event_name: z.string().nonempty(),
@@ -201,7 +202,7 @@ const EventAppSchema = z.object({
   event_address_detail: z.string().default(''),
   partner_id: z.string().default(''),
   shop_id: z.string().default(''),
-  service_format_id: z.string().optional(),
+  service_format_id: ServiceFormatTypeSchema.optional(),
   menu_list_id: z.string().optional(),
   shop_name: z.string().default(''),
   event_name: z.string().default(''),
@@ -269,7 +270,7 @@ export class Event {
   event_address_detail!: string
   partner_id!: string
   shop_id!: string
-  service_format_id?: string
+  service_format_id?: ServiceFormatType
   menu_list_id?: string
   shop_name!: string
   event_name!: string

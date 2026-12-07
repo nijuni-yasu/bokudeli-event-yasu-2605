@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DateTime } from 'luxon'
-import { PartnerShop } from '../schemas/PartnerShop.js'
+import { DayHoursAppSchema, type DayHours, type ShopTimeSource } from '../schemas/shopHours.js'
 import { PICKUP_WINDOW_MILLIS } from '../constants/eventPickup.js'
 import {
   getEventPickupEndDatetime,
@@ -15,7 +15,7 @@ import {
   type EventPickupRangeSource,
 } from './eventPickup.js'
 
-type ShopTimeInput = PartnerShop['shop_time'][number]
+type ShopTimeInput = DayHours
 
 /** 0:00 からのミリ秒（shop_time の時刻表現） */
 const hm = (hour: number, minute = 0): number => (hour * 60 + minute) * 60 * 1000
@@ -29,12 +29,8 @@ const closed: ShopTimeInput = {
 }
 
 /** 月曜（index 1）だけ営業する店舗。他の曜日は定休日 */
-function makeMondayShop(monday: Omit<ShopTimeInput, 'is_open'>): PartnerShop {
-  const shopTime = Array.from({ length: 7 }, (_, i) => (i === 1 ? { is_open: true, ...monday } : closed))
-  const shop = new PartnerShop('partner1', 'shop1', {})
-  // コンストラクタは shop_time を DB 形式の文字列で parse するため、App 形式（ミリ秒）は生成後に代入する
-  shop.shop_time = shopTime
-  return shop
+function makeMondayShop(monday: Omit<ShopTimeInput, 'is_open'>): ShopTimeSource {
+  return { shop_time: Array.from({ length: 7 }, (_, i) => (i === 1 ? { is_open: true, ...monday } : closed)) }
 }
 
 /** 2026-06-01（月）の JST 時刻 */
@@ -151,7 +147,7 @@ function jst(hour: number, minute = 0, day = 4): number {
 
 type ShopDay = { is_open: boolean; time_start: string; time_end: string; time_start2: string; time_end2: string }
 
-function makeShop(day: Partial<ShopDay> = {}): PartnerShop {
+function makeShop(day: Partial<ShopDay> = {}): ShopTimeSource {
   const base: ShopDay = {
     is_open: true,
     time_start: '11:00',
@@ -160,9 +156,7 @@ function makeShop(day: Partial<ShopDay> = {}): PartnerShop {
     time_end2: '',
     ...day,
   }
-  return new PartnerShop('partner1', 'shop1', {
-    shop_time: Array(7).fill(base),
-  })
+  return { shop_time: Array.from({ length: 7 }, () => DayHoursAppSchema.parse(base)) }
 }
 
 /** イベント 18:00〜21:00、注文期限は前日 */
