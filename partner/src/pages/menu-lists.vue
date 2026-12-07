@@ -13,8 +13,13 @@ const partnerId = getAuth().currentUser?.uid ?? ''
 const partnerStore = usePartnerStore(partnerId)
 
 const menus = computed<BokudeliPartnerMenu[]>(() => partnerStore.menus ?? [])
-/** null = 読み込み中 */
-const menuLists = computed<BokudeliPartnerMenuList[] | null>(() => partnerStore.menuLists)
+/**
+ * null = 読み込み中。メニューも読み込むまで null にする。
+ * メニューが未取得のまま編集を開くと、すべてのメニューを削除済みとみなしてリストを空にしてしまうため（PR #2579 RC-1）
+ */
+const menuLists = computed<BokudeliPartnerMenuList[] | null>(() =>
+  partnerStore.menus == null ? null : partnerStore.menuLists,
+)
 
 const menuById = computed(() => new Map(menus.value.map((menu) => [menu.menu_id, menu])))
 
@@ -47,6 +52,9 @@ const openNewMenuList = (): void => {
 
 /** 編集を開くときに、削除されたメニューをリストから外しておく */
 const openMenuList = (menuList: BokudeliPartnerMenuList): void => {
+  if (partnerStore.menus == null) {
+    return
+  }
   isCreating.value = false
   targetMenuList.value = new BokudeliPartnerMenuList(partnerId, menuList.menu_list_id, {
     ...menuList,
