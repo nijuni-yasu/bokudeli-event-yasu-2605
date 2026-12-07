@@ -163,6 +163,20 @@ describe.skipIf(process.env.FIRESTORE_EMULATOR_HOST == null)('業態の保存・
     expect((await formatsOf())[0]?.menu_list_ids).toEqual(['list-2'])
   })
 
+  it('変換できない不正なイベント（他店舗・同じ店舗）があっても、業態の保存・削除は止まらない', async () => {
+    await upsertServiceFormatHandler({ auth, data: input() })
+    const broken = { service_format_id: 'sf-1', event_max_people: 0 }
+    await getFirestore()
+      .doc('communities/c1/events/other-shop')
+      .set({ ...broken, partner_id: PARTNER, shop_id: 'shop-2' })
+    await getFirestore()
+      .doc('communities/c1/events/same-shop')
+      .set({ ...broken, partner_id: PARTNER, shop_id: 'shop-1' })
+    await upsertServiceFormatHandler({ auth, data: input({ create: false, name: '変更後' }) })
+    await deleteServiceFormatHandler({ auth, data: { shop_id: 'shop-1', service_format_id: 'sf-1' } })
+    expect(await formatsOf()).toHaveLength(0)
+  })
+
   it('使っているイベントが無ければ削除できる', async () => {
     await upsertServiceFormatHandler({ auth, data: input() })
     await deleteServiceFormatHandler({ auth, data: { shop_id: 'shop-1', service_format_id: 'sf-1' } })

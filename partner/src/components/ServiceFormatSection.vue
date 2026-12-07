@@ -26,10 +26,13 @@ const { t: $t } = useI18n()
 const partnerId = getAuth().currentUser?.uid ?? ''
 const partnerStore = usePartnerStore(partnerId)
 
-/** null = 読み込み中 */
+/**
+ * null = 読み込み中。メニューリストも読み込むまで null にする。
+ * リストが未取得のまま編集を開くと、すべてのリストを削除済みとみなして選択から外してしまうため（PR #2579 RC-4）
+ */
 const formats = computed<PartnerServiceFormat[] | null>(() => {
   const byShop = partnerStore.serviceFormatsByShop
-  return byShop == null ? null : (byShop.get(props.shopId) ?? [])
+  return byShop == null || partnerStore.menuLists == null ? null : (byShop.get(props.shopId) ?? [])
 })
 const menuLists = computed(() => partnerStore.menuLists ?? [])
 const menuListNameById = computed(
@@ -76,6 +79,9 @@ const openNew = (): void => {
 
 /** 編集を開くときに、削除されたメニューリストを選択から外しておく */
 const openEdit = (format: PartnerServiceFormat): void => {
+  if (partnerStore.menuLists == null) {
+    return
+  }
   const form = toServiceFormatForm(format)
   form.menu_list_ids = form.menu_list_ids.filter((id) => menuListNameById.value.has(id))
   target.value = { serviceFormatId: format.id, create: false, form }

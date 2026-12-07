@@ -7,6 +7,9 @@
 | [x] | RC-1 | 4822617123 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 💾 データ, 🐛 実害 | 🔧 微修正 | S | メニューより先にメニューリストが届くと、編集を開いた時点でリストのメニューがすべて外れる<br>partner/src/pages/menu-lists.vue の openMenuList<br>そのまま保存すると元の構成が失われる<br>メニューを読み込むまで一覧を読み込み中にし、編集も開かない |
 | [x] | RC-2 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 🧹 品質 | 🔧 微修正 | S | 曜日の表示名を `$tm(...) as string[]` で取り出している<br>partner/src/components/ServiceFormatEditCard.vue<br>`as` キャストは規約で禁止。型の保証が外れる<br>既存の `ShopHoursTimeline.vue` と同じ `$t('day_of_week_short[n]')` の形 にする |
 | [x] | RC-3 | なし | 🟡 修正提案 | ✅ 対応済み | 📌 スコープ内 | 🧹 品質 | 🔧 微修正 | S | 業態一覧の曜日表示でも `$tm(...) as string[]` を使っている<br>partner/src/components/ServiceFormatSection.vue<br>RC-2 と同じく `as` キャストは規約で禁止<br>`$t('day_of_week_short[n]')` の形 で引く |
+| [x] | RC-4 | 4822788059 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 💾 データ, 🐛 実害 | 🔧 微修正 | S | 業態がメニューリストより先に届くと、編集を開いた時点でリストがすべて選択から外れる<br>partner/src/components/ServiceFormatSection.vue の openEdit<br>一部だけ選び直して保存すると元の関連付けが失われる<br>メニューリストを読み込むまで一覧を読み込み中にし、編集も開かない |
+| [ ] | RC-5 | 4822788071 | 🟡 修正提案 | 未着手 | 📌 スコープ内 | 💾 データ, ❓ 仕様確認 | 📋 仕様追加 | M | メニューリストの使用中確認と削除が原子的でない<br>partner/src/pages/menu-lists.vue の onDeleteMenuList<br>別タブで業態を保存した直後に削除すると、業態に存在しないリストの参照が残る<br>削除を Callable にして業態の参照確認と同じ transaction で行う案。仕様 03 §5.5（クライアント直書き）の変更になる |
+| [x] | RC-6 | 4822788076 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🔒 セキュリティ, 🐛 実害 | 🔧 微修正 | S | 業態を参照するイベントを、店舗で絞る前にスキーマ変換している<br>functions/default/src/stores/event.ts の getUnfinishedEventsUsingServiceFormat<br>他店舗の不正なイベント 1 件で、業態の保存・削除がすべて失敗する<br>partner・店舗をクエリ条件に加え、変換できないイベントは警告ログを残して読み飛ばす |
 
 ---
 
@@ -164,3 +167,166 @@ Useful? React with 👍 / 👎.
 **想定工数**: S
 
 **判断理由**: RC-2 と同じ理由で自動修正した。
+
+---
+
+## 評価セッション（2026-12-07 17:50・review-comments-evaluate）
+
+- **評価日時**: 2026-12-07 17:50 JST
+- **評価者**: Claude Code（`/review-comments-evaluate` auto モード）
+- **ブランチ名**: `dev/537-shop-eatin-takeout`
+- **PR**: #2579
+- **レビュー対象コミット**: `7d2e7126d`（#2563）
+- **Outdated 除外件数**: 0
+- **レビュー非該当スキップ件数**: 2（Codex への依頼コメント、Codex Review Summary）
+- **重複除外**: なし
+
+### RC 一覧（サマリ）
+
+| 対応 | RC | GitHub id | 評価 | ステータス | PRスコープ | ラベル | 種別 | 工数 | 要約 |
+|:----:|:---|:---|:---|:---|:---|:---|:---|:---|:---|
+| [x] | RC-4 | 4822788059 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 💾 データ, 🐛 実害 | 🔧 微修正 | S | 業態がメニューリストより先に届くと、編集を開いた時点でリストがすべて選択から外れる<br>partner/src/components/ServiceFormatSection.vue の openEdit<br>一部だけ選び直して保存すると元の関連付けが失われる<br>メニューリストを読み込むまで一覧を読み込み中にし、編集も開かない |
+| [ ] | RC-5 | 4822788071 | 🟡 修正提案 | 未着手 | 📌 スコープ内 | 💾 データ, ❓ 仕様確認 | 📋 仕様追加 | M | メニューリストの使用中確認と削除が原子的でない<br>partner/src/pages/menu-lists.vue の onDeleteMenuList<br>別タブで業態を保存した直後に削除すると、業態に存在しないリストの参照が残る<br>削除を Callable にして業態の参照確認と同じ transaction で行う案。仕様 03 §5.5（クライアント直書き）の変更になる |
+| [x] | RC-6 | 4822788076 | 🚨 必須修正 | ✅ 対応済み | 📌 スコープ内 | 🔒 セキュリティ, 🐛 実害 | 🔧 微修正 | S | 業態を参照するイベントを、店舗で絞る前にスキーマ変換している<br>functions/default/src/stores/event.ts の getUnfinishedEventsUsingServiceFormat<br>他店舗の不正なイベント 1 件で、業態の保存・削除がすべて失敗する<br>partner・店舗をクエリ条件に加え、変換できないイベントは警告ログを残して読み飛ばす |
+
+---
+
+**識別子**: RC-4（GitHub id: 4822788059）
+
+**レビュワー**: Codex
+
+**指摘箇所**: `partner/src/components/ServiceFormatSection.vue:81`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++const menuLists = computed(() => partnerStore.menuLists ?? [])
++const menuListNameById = computed(
++  () => new Map(menuLists.value.map((menuList) => [menuList.menu_list_id, menuList.menu_list_name])),
++)
+...
++/** 編集を開くときに、削除されたメニューリストを選択から外しておく */
++const openEdit = (format: PartnerServiceFormat): void => {
++  const form = toServiceFormatForm(format)
++  form.menu_list_ids = form.menu_list_ids.filter((id) => menuListNameById.value.has(id))
++  target.value = { serviceFormatId: format.id, create: false, form }
+```
+
+**レビュワーのコメント（原文）**:
+
+**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  メニューリストの取得完了まで業態の編集を開始しないでください**
+
+🚨 必須修正: 店舗画面を直接開き、業態の購読結果がメニューリストより先に届いた場合、既存業態をクリックすると、未取得のリストがすべて削除済みとして選択から外れます。`menuLists` は取得前の `null` を `[]` に置き換えており、後から取得が完了しても編集フォームの `menu_list_ids` は復元されません。未終了イベントに使われていない業態では、一部のリストだけ選び直して保存すると元の関連付けが失われます。`partnerStore.menuLists != null` になるまで既存業態の編集を無効化するなど、未取得と削除済みを区別してください。
+
+Useful? React with 👍 / 👎.
+
+**コメント要約**: 業態の購読がメニューリストより先に届くと、リスト取得前でも業態の編集を開ける。openEdit は未取得のリストを削除済みとみなして選択から外す。一部だけ選び直して保存すると、元の関連付けが失われる。メニューリストを読み込むまで一覧を読み込み中にし、編集も開かないようにする。
+
+**評価**: 🚨 必須修正
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 💾 データ, 🐛 実害
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: RC-1 と同じ「未取得」と「削除済み」の取り違えで、保存すると業態とメニューリストの関連付けを失う。`formats` をメニューリスト読み込みまで null にし、`openEdit` でもリスト未取得なら開かないようにした。
+
+---
+
+**識別子**: RC-5（GitHub id: 4822788071）
+
+**レビュワー**: Codex
+
+**指摘箇所**: `partner/src/pages/menu-lists.vue:124`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++  const usingFormatNames = formatNamesByMenuList.value.get(menuList.menu_list_id) ?? []
++  if (usingFormatNames.length > 0) {
++    notification.show($t('menu_lists.delete_error_in_use', [usingFormatNames.join('」「')]), 'error')
++    return
++  }
++  if (!window.confirm($t('menu_lists.delete_confirm', [menuList.menu_list_name]))) {
++    return
++  }
++  try {
++    await partnerStore.deleteMenuList(menuList.menu_list_id)
+```
+
+**レビュワーのコメント（原文）**:
+
+**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  メニューリストの参照確認と削除を原子的に実行してください**
+
+🚨 必須修正: 複数タブで操作し、この画面で削除確認を開いている間に別タブで同じリストを使う業態を保存すると、確認後の削除が成功し、業態に存在しないリストへの参照が残ります。使用中判定は確認ダイアログより前の購読データだけで行われ、`deleteMenuList` は単純な `deleteDoc`、Rules も本人の削除を無条件に許可しています。`upsertServiceFormatHandler` の存在確認トランザクションも、業態保存後の削除までは防げません。削除を Callable に移し、業態からの参照確認と削除を同じトランザクションで行うなど、業態の保存と競合しても使用中リストを削除できないようにしてください。
+
+Useful? React with 👍 / 👎.
+
+**コメント要約**: メニューリストの使用中確認は購読データだけで行い、削除は単純な deleteDoc で、Rules も本人の削除を許している。別タブで同じリストを使う業態を保存した直後に削除すると、業態に存在しないリストの参照が残る。Codex の案は、削除を Callable に移して業態の参照確認と同じ transaction で行うこと。仕様 03 §5.5 の「メニューリストはクライアントから直接書く」を変えることになる。
+
+**評価**: 🟡 修正提案
+
+**ステータス**: 未着手
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 💾 データ, ❓ 仕様確認
+
+**変更種別**: 📋 仕様追加
+
+**想定工数**: M
+
+**判断理由**: 同じ店舗アカウントが 2 つのタブで同時に操作したときだけ起きる競合で、起きた場合も業態の一覧で「削除されたメニューリスト」と警告され、編集を開くと外れる（承認トリガーも欠落 ID を読み飛ばす仕様）。一方で、確実に防ぐには削除の Callable 化と Rules の delete 禁止が要り、仕様 03 §5.5 の書き込み方針を変える。仕様判断が必要なため自動修正の対象外とし、人の判断を待つ。
+
+---
+
+**識別子**: RC-6（GitHub id: 4822788076）
+
+**レビュワー**: Codex
+
+**指摘箇所**: `functions/default/src/stores/event.ts:649`
+
+**該当コード（レビュー時点の diff）**:
+
+```diff
++  const eventsQuery = getFirestore()
++    .collectionGroup('events')
++    .where('service_format_id', '==', serviceFormatId)
++    .withConverter(new ShokujiiEventConverter())
++  const snapshot = await (transaction === undefined ? eventsQuery.get() : transaction.get(eventsQuery))
++  return snapshot.docs
++    .map((doc) => doc.data())
++    .filter(
++      (event) =>
++        event.partner_id === partnerId &&
++        event.shop_id === shopId &&
+```
+
+**レビュワーのコメント（原文）**:
+
+**<sub><sub>![P2 Badge](https://img.shields.io/badge/P2-yellow?style=flat)</sub></sub>  イベントをスキーマ変換する前に対象店舗へ絞り込んでください**
+
+🚨 必須修正: 別店舗のイベントに同じ `service_format_id` と不正な値（例: `event_max_people: 0`）が保存されると、対象店舗とは無関係でも `doc.data()` 内の `EventAppSchema.parse` が例外を投げ、業態の更新・削除が両方とも失敗します。`firestore.rules` のコミュニティ管理者向け作成権限は、これらのフィールドを制約していないため、この入力は直接書き込みで作成可能です。現在の店舗チェックは全件の変換後なので防御になりません。`partner_id` と `shop_id` をクエリ条件に加えるなど、対象外イベントがスキーマ変換に到達しないようにしてください。
+
+Useful? React with 👍 / 👎.
+
+**コメント要約**: 業態を参照するイベントを、partner・店舗で絞る前に全件スキーマ変換している。コミュニティ管理者は同じ service_format_id を持つ不正なイベントを直接書ける。その 1 件で変換が例外を投げ、無関係な店舗の業態の保存・削除がすべて失敗する。partner・店舗をクエリ条件に加え、対象外のイベントを変換しないようにする。
+
+**評価**: 🚨 必須修正
+
+**ステータス**: ✅ 対応済み
+
+**PRスコープ**: 📌 スコープ内
+
+**ラベル**: 🔒 セキュリティ, 🐛 実害
+
+**変更種別**: 🔧 微修正
+
+**想定工数**: S
+
+**判断理由**: 他者が書けるデータ 1 件で店舗の操作を止められる。クエリに `partner_id` / `shop_id` を加え（`firestore.indexes.json` に collectionGroup の複合インデックスを追加し、不要になった単一フィールドの上書きは削除）、同じ店舗の不正なイベントも変換できなければ警告ログを残して読み飛ばすようにした（不正なイベントは業態を使えないため）。エミュレータテストに不正なイベントのケースを追加した。
