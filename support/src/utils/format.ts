@@ -27,20 +27,6 @@ export const formatRelativeJa = (millis: number, nowMillis = Date.now()): string
   return relative.replace(/(\d+)\s+/g, '$1')
 }
 
-export const summarizeRangeMinOrders = (
-  items: { range: number | null; min_orders: number | null }[],
-): { shortestKm: number; smallestCount: number } | null => {
-  const ranges = items.flatMap((item) => (item.range == null ? [] : [item.range]))
-  const counts = items.flatMap((item) => (item.min_orders == null ? [] : [item.min_orders]))
-  if (ranges.length === 0 || counts.length === 0) {
-    return null
-  }
-  return {
-    shortestKm: Math.min(...ranges),
-    smallestCount: Math.min(...counts),
-  }
-}
-
 export const userInitial = (name: string): string => {
   const trimmed = name.trim()
   return trimmed === '' ? '?' : ([...trimmed][0] ?? '?')

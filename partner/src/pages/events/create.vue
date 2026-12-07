@@ -13,6 +13,7 @@ import { type BokudeliCommunity } from '@shokujii/base/stores/community.js'
 import { mdiOpenInNew } from '@mdi/js'
 import { useNotification } from '@shokujii/base/composable/notification.js'
 import { useDisplay } from 'vuetify'
+import { computeServiceFormatDeadlineMillis } from '@shokujii/common/utils/serviceFormatEvent.js'
 
 const notification = useNotification()
 const display = useDisplay()
@@ -137,16 +138,12 @@ const isDescImageUploading = ref(false)
 const isValid = ref(false)
 const coverImage = ref<File | null>(null)
 
-// TODO utils に移動
-const calcOrderDeadline = (eventStartTime: number, deadLine: { days_before: number; time: number }) => {
-  const startDateTime = new Date(eventStartTime)
-  startDateTime.setDate(startDateTime.getDate() - deadLine.days_before)
-  // UTC なので必ず Date Object にしてから使う
-  const deadLineTime = new Date(deadLine.time)
-  startDateTime.setHours(deadLineTime.getHours())
-  startDateTime.setMinutes(deadLineTime.getMinutes())
-  return startDateTime.getTime()
-}
+/** 注文期限はデリバリー業態の設定から出す（店舗の注文期限は v2.18 で業態に移した。03 §5.7） */
+const deliveryFormat = computed(
+  () =>
+    partnerStore.serviceFormatsByShop?.get(shop.shop_id)?.find((format) => format.service_format_id === 'delivery') ??
+    null,
+)
 
 watch(
   () => event.value.event_start_datetime,
@@ -155,7 +152,10 @@ watch(
       event.value.event_deadline_datetime = Date.now()
       return
     }
-    event.value.event_deadline_datetime = calcOrderDeadline(startTime, shop.shop_deadline_datetime)
+    const format = deliveryFormat.value
+    event.value.event_deadline_datetime =
+      (format == null ? null : computeServiceFormatDeadlineMillis(format, { event_start_datetime: startTime })) ??
+      startTime
   },
 )
 

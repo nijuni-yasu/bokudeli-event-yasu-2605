@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DateTime } from 'luxon'
 import { DEFAULT_TIME_ZONE } from '@shokujii/common/utils/datetime.js'
-import { formatRelativeJa, formatScheduleRange, summarizeRangeMinOrders, userInitial } from './format'
+import { formatRelativeJa, formatScheduleRange, userInitial } from './format'
 
 const atTokyo = (iso: string): number => DateTime.fromISO(iso, { zone: DEFAULT_TIME_ZONE }).toMillis()
 
@@ -24,21 +24,6 @@ describe('formatRelativeJa', () => {
     const now = atTokyo('2026-09-21T12:00:00')
     const deadline = atTokyo('2026-09-21T15:00:00')
     expect(formatRelativeJa(deadline, now)).toBe('3時間後')
-  })
-})
-
-describe('summarizeRangeMinOrders', () => {
-  it('最短距離と最小個数を返す', () => {
-    expect(
-      summarizeRangeMinOrders([
-        { range: 2, min_orders: 4 },
-        { range: 10, min_orders: 8 },
-      ]),
-    ).toEqual({ shortestKm: 2, smallestCount: 4 })
-  })
-
-  it('null だけの配列は null', () => {
-    expect(summarizeRangeMinOrders([{ range: null, min_orders: null }])).toBeNull()
   })
 })
 

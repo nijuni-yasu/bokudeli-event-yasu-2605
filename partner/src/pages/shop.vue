@@ -3,9 +3,6 @@ import {
   mdiStorefrontOutline,
   mdiFileImageOutline,
   mdiEarth,
-  mdiBicycle,
-  mdiClockOutline,
-  mdiClockFast,
   mdiEmailMultipleOutline,
   mdiFileDocumentOutline,
 } from '@mdi/js'
@@ -18,15 +15,11 @@ import ImageInput from '@shokujii/base/components/ImageInput.vue'
 import { fetchLocationByPostalcode } from '@shokujii/base/utils/fetchLocation.js'
 import { useNotification } from '@shokujii/base/composable/notification.js'
 import ConfirmDialog from '@shokujii/base/components/ConfirmDialog.vue'
-import ServiceFormatSection from '@/components/ServiceFormatSection.vue'
-import { convertToTimeString, timeOfDayToMillis } from '@shokujii/common/utils/datetime.js'
+import { getServiceFormatsPath } from '@/navigation/utils'
 
 const notification = useNotification()
 
-const { t: $t, tm: $tm } = useI18n()
-const dayOfWeek = $tm('day_of_week') as {
-  [key: number]: string // or whatever the correct type is
-}
+const { t: $t } = useI18n()
 
 const {
   requiredValidator,
@@ -36,96 +29,6 @@ const {
   emailValidator,
   invoiceValidatorJapan,
 } = useValidators()
-
-const makeTimeArray = (start: number, num: number) =>
-  [...Array(num)].map((_, i) => {
-    const millis = start * 60 * 60 * 1000 + i * 15 * 60 * 1000
-    const hour = `${Math.floor(millis / 60 / 60 / 1000)}`
-    const minute = `${Math.floor((millis % (60 * 60 * 1000)) / 60 / 1000)}`.padStart(2, '0')
-    return {
-      title: `${hour}:${minute}`,
-      value: millis,
-    }
-  })
-
-const makeDeadlineCurrentDaytimeArray = (start: number, num: number) =>
-  [...Array(num)]
-    .map((_, i) => {
-      const date = new Date(0)
-      const hours = start + i
-      date.setHours(hours)
-      date.setMinutes(0)
-      return { title: $t('shop.deadline_before_time', [hours]), value: hours * 60 * 60 * 1000 }
-    })
-    .reverse()
-
-const makeDeadlineTimeArray = (start: number, num: number) => {
-  const timeArray = [...Array(num * 4)].map((_, i) => {
-    const hours = start + Math.floor(i / 4)
-    const minutes = (i % 4) * 15
-    const millis = timeOfDayToMillis(hours, minutes)
-    return { title: convertToTimeString(millis), value: millis }
-  })
-  const endMillis = timeOfDayToMillis(start + num - 1, 59)
-  timeArray.push({ title: convertToTimeString(endMillis), value: endMillis })
-  return timeArray.reverse()
-}
-
-const SHOP_MIN_ORDERS_ARRAY_MAX = 15
-const SHOP_MIN_ORDERS_ARRAY = [null, ...[...Array(SHOP_MIN_ORDERS_ARRAY_MAX)].map((_, i) => i + 1)]
-const SHOP_RANGE_ARRAY_MAX = 50
-const SHOP_RANGE_ARRAY = (() => {
-  const array: (number | null)[] = [null]
-  let i = 0.5
-  while (i <= SHOP_RANGE_ARRAY_MAX) {
-    array.push(i)
-    i += i < 10 ? 0.5 : 1
-  }
-  return array
-})()
-// 配送範囲と最小注文数の配列の長さを保つための関数
-const SHOP_RANGE_MIN_ORDERS_LIMIT = 5
-const createEmptyRangeMinOrder = () =>
-  ({ range: null, min_orders: null }) as unknown as BokudeliPartnerShop['shop_range_min_orders'][number]
-const ensureRangeMinOrdersLength = (target?: BokudeliPartnerShop | null) => {
-  if (target == null) {
-    return
-  }
-  if (!Array.isArray(target.shop_range_min_orders)) {
-    target.shop_range_min_orders = []
-  }
-  while (target.shop_range_min_orders.length < SHOP_RANGE_MIN_ORDERS_LIMIT) {
-    target.shop_range_min_orders.push(createEmptyRangeMinOrder())
-  }
-  if (target.shop_range_min_orders.length > SHOP_RANGE_MIN_ORDERS_LIMIT) {
-    target.shop_range_min_orders.splice(SHOP_RANGE_MIN_ORDERS_LIMIT)
-  }
-}
-const SHOP_DEADLINE_DATE_ARRAY = [...Array(4)].map((_, i) => ({ title: $t('days_before', i), value: i }))
-const SHOP_DEADLINE_TIME_ARRAY = makeDeadlineTimeArray(6, 18)
-const SHOP_DEADLINE_CURRENT_DAY_TIME_ARRAY = makeDeadlineCurrentDaytimeArray(3, 4)
-const shopDeadlineTimeArray = computed(() => {
-  if (shop.value?.shop_deadline_datetime.days_before > 0) {
-    return SHOP_DEADLINE_TIME_ARRAY
-  } else {
-    return SHOP_DEADLINE_CURRENT_DAY_TIME_ARRAY
-  }
-})
-
-const deadlineDaysBefore = computed({
-  get: () => shop.value?.shop_deadline_datetime.days_before,
-  set: (value) => {
-    if (shop.value?.shop_deadline_datetime) {
-      shop.value.shop_deadline_datetime.days_before = value
-      // days_beforeが変更されたときに時間を最大値に設定
-      const timeValues = shopDeadlineTimeArray.value.map((item) => item.value)
-      shop.value.shop_deadline_datetime.time = Math.max(...timeValues)
-    }
-  },
-})
-
-const SHOP_TIME_ARRAY1 = makeTimeArray(6, 72)
-const SHOP_TIME_ARRAY2 = [{ value: null, title: '' }, ...makeTimeArray(6, 72)]
 
 const partnerId = getAuth().currentUser?.uid ?? ''
 const partnerStore = usePartnerStore(partnerId)
@@ -149,12 +52,6 @@ const shop = ref(
       { immediate: true },
     )
   }),
-)
-ensureRangeMinOrdersLength(shop.value)
-
-/** 業態は保存済みの店舗にだけ設定できる（店舗ドキュメントの下に置くため） */
-const savedShopId = computed<string | null>(
-  () => partnerStore.shops?.find((saved) => saved.shop_id === shop.value.shop_id)?.shop_id ?? null,
 )
 
 const isSaving = ref(false)
@@ -289,52 +186,10 @@ const submit = async () => {
     isSaving.value = false
   }
 }
-
-/**
- * 営業時間のバリデーション
- * ここで formRef をとるのはベストとは言えない
- * 本来なら別コンポーネントにするか UI そのものを修正すべき TODO
- */
-const formRef = ref()
-watch(
-  () => shop.value.shop_time,
-  () => {
-    formRef.value?.validate()
-  },
-  { deep: true },
-)
-
-watch(
-  () => shop.value.shop_range_min_orders,
-  () => {
-    formRef.value?.validate()
-  },
-  { deep: true },
-)
-
-// 終了時刻が開始時刻より後になっているかどうかをバリデーション
-const shopEndTimeValidator = (isOpen: boolean, time_start: number | null, time_end: number | null) =>
-  isOpen && time_start != null && time_end != null && time_end <= time_start ? $t('shop.time_end_after_start') : true
-
-// 第2部の開始時刻が第1部の終了時刻より後になっているかどうかをバリデーション
-const shopStartTime2Validator = (isOpen: boolean, time_end: number | null, time_start2: number | null) =>
-  isOpen && time_end != null && time_start2 != null && time_start2 <= time_end ? $t('shop.time_start2_after_end') : true
-
-// 第2部の開始時刻と終了時刻が両方入力されているかどうかをバリデーション
-// currentValue: 現在のフィールドの値、otherValue: もう一方のフィールドの値
-const shopTime2PairValidator = (isOpen: boolean, otherValue: number | null) => (currentValue: number | null) =>
-  isOpen && currentValue == null && otherValue != null ? $t('shop.time2_pair_required') : true
-
-// 配送距離と注文最小個数が両方入力されているかどうかをバリデーション
-const shopRangePairValidator = (min_orders: number | null, range: number | null) =>
-  range == null && min_orders != null ? $t('shop.range_min_orders_pair_required') : true
-
-const minOrdersPairValidator = (range: number | null, min_orders: number | null) =>
-  min_orders == null && range != null ? $t('shop.range_min_orders_pair_required') : true
 </script>
 
 <template>
-  <v-form v-model="isValid" @submit.prevent="submit" ref="formRef">
+  <v-form v-model="isValid" @submit.prevent="submit">
     <v-row class="justify-center">
       <v-col cols="12" sm="12" md="9" class="px-0">
         <v-card class="mb-10" flat>
@@ -486,197 +341,10 @@ const minOrdersPairValidator = (range: number | null, min_orders: number | null)
             <div v-html="$t('shop.base_point_hint', [validatedPostalCode])"></div>
           </v-card-text>
         </v-card>
-        <v-card class="my-10" flat>
-          <template v-slot:title>
-            <v-icon size="40" class="text--primary me-3" :icon="mdiBicycle" />
-            <span>{{ $t('shop.range_min_orders') }}</span>
-          </template>
-          <v-card-text v-for="i in 5" :key="`range_${i}`">
-            <v-row v-if="shop.shop_range_min_orders[i - 1]">
-              <v-col cols="6">
-                <!-- TODO v-select の items を動的に切り替える UI がここに適しているかは再検討の必要あり -->
-                <v-select
-                  v-model="shop.shop_range_min_orders[i - 1].range"
-                  :items="
-                    SHOP_RANGE_ARRAY.filter((v) => {
-                      if (v == null) {
-                        return (
-                          shop.shop_range_min_orders[i]?.range == null &&
-                          shop.shop_range_min_orders[i]?.min_orders == null
-                        )
-                      }
-                      return (
-                        v > (shop.shop_range_min_orders[i - 2]?.range ?? 0) &&
-                        v < (shop.shop_range_min_orders[i]?.range ?? Number.MAX_SAFE_INTEGER)
-                      )
-                    })
-                  "
-                  outlined
-                  dense
-                  :label="$t('shop.range')"
-                  :disabled="
-                    i !== 1 &&
-                    (shop.shop_range_min_orders[i - 2]?.range == null ||
-                      shop.shop_range_min_orders[i - 2].range == SHOP_RANGE_ARRAY_MAX ||
-                      shop.shop_range_min_orders[i - 2]?.min_orders == null ||
-                      shop.shop_range_min_orders[i - 2].min_orders == SHOP_MIN_ORDERS_ARRAY_MAX)
-                  "
-                  :rules="[shopRangePairValidator.bind(null, shop.shop_range_min_orders[i - 1].min_orders)]"
-                />
-              </v-col>
-              <v-col cols="6">
-                <v-select
-                  v-model="shop.shop_range_min_orders[i - 1].min_orders"
-                  :items="
-                    SHOP_MIN_ORDERS_ARRAY.filter((v) => {
-                      if (v == null) {
-                        return (
-                          shop.shop_range_min_orders[i]?.range == null &&
-                          shop.shop_range_min_orders[i]?.min_orders == null
-                        )
-                      }
-                      return (
-                        v > (shop.shop_range_min_orders[i - 2]?.min_orders ?? 0) &&
-                        v < (shop.shop_range_min_orders[i]?.min_orders ?? Number.MAX_SAFE_INTEGER)
-                      )
-                    })
-                  "
-                  outlined
-                  dense
-                  :label="$t('shop.min_orders')"
-                  :disabled="
-                    i !== 1 &&
-                    (shop.shop_range_min_orders[i - 2]?.range == null ||
-                      shop.shop_range_min_orders[i - 2].range == SHOP_RANGE_ARRAY_MAX ||
-                      shop.shop_range_min_orders[i - 2]?.min_orders == null ||
-                      shop.shop_range_min_orders[i - 2].min_orders == SHOP_MIN_ORDERS_ARRAY_MAX)
-                  "
-                  :rules="[minOrdersPairValidator.bind(null, shop.shop_range_min_orders[i - 1].range)]"
-                />
-              </v-col>
-            </v-row>
-          </v-card-text>
-          <v-card-text class="hint-text">
-            <div v-html="$t('shop.range_min_orders_hint')"></div>
-          </v-card-text>
-          <v-card-text>
-            <v-btn type="submit" :disabled="!isValid" :loading="isSaving">{{ $t('shop.submit') }}</v-btn>
-          </v-card-text>
-        </v-card>
-        <v-card class="my-10" flat>
-          <template v-slot:title>
-            <v-icon size="40" class="text--primary me-3" :icon="mdiClockOutline" />
-            <span>{{ $t('shop.time') }}</span>
-          </template>
-          <v-card-text v-for="(item, i) of shop.shop_time" :key="`shop_time_${i}`" class="mt-6">
-            <!-- 1行目: v-switch(2) + 第1部(開始/終了) -->
-            <v-row class="align-start mb-2">
-              <v-col cols="12" sm="3">
-                <v-switch v-model="item.is_open" :label="dayOfWeek[i]" />
-              </v-col>
-
-              <v-col cols="12" sm="4">
-                <v-select
-                  v-model="item.time_start"
-                  :disabled="!item.is_open"
-                  :items="SHOP_TIME_ARRAY1"
-                  outlined
-                  dense
-                  :label="$t('shop.time_start', ['1'])"
-                />
-              </v-col>
-
-              <v-col cols="12" sm="4">
-                <v-select
-                  v-model="item.time_end"
-                  :disabled="!item.is_open"
-                  :items="SHOP_TIME_ARRAY1"
-                  outlined
-                  dense
-                  :label="$t('shop.time_end', ['1'])"
-                  :rules="[shopEndTimeValidator.bind(null, item.is_open, item.time_start)]"
-                />
-              </v-col>
-            </v-row>
-
-            <!-- 2行目: オフセット(2) + 第2部(開始/終了) -->
-            <v-row class="align-start">
-              <v-col cols="12" sm="3">
-                <!-- 2行目は見た目上のオフセットだけなので空 -->
-              </v-col>
-
-              <v-col cols="12" sm="4">
-                <v-select
-                  v-model="item.time_start2"
-                  :disabled="!item.is_open"
-                  :items="SHOP_TIME_ARRAY2"
-                  outlined
-                  dense
-                  :label="$t('shop.time_start', ['2'])"
-                  :rules="[
-                    shopStartTime2Validator.bind(null, item.is_open, item.time_end),
-                    shopTime2PairValidator(item.is_open, item.time_end2),
-                  ]"
-                />
-              </v-col>
-
-              <v-col cols="12" sm="4">
-                <v-select
-                  v-model="item.time_end2"
-                  :disabled="!item.is_open"
-                  :items="SHOP_TIME_ARRAY2"
-                  outlined
-                  dense
-                  :label="$t('shop.time_end', ['2'])"
-                  :rules="[
-                    shopEndTimeValidator.bind(null, item.is_open, item.time_start2),
-                    shopTime2PairValidator(item.is_open, item.time_start2),
-                  ]"
-                />
-              </v-col>
-            </v-row>
-          </v-card-text>
-          <v-card-text class="hint-text">
-            <div v-html="$t('shop.time_hint')"></div>
-          </v-card-text>
-          <v-card-text>
-            <v-btn type="submit" :disabled="!isValid" :loading="isSaving">{{ $t('shop.submit') }}</v-btn>
-          </v-card-text>
-        </v-card>
-        <v-card class="my-10" flat>
-          <template v-slot:title>
-            <v-icon size="40" class="text--primary me-3" :icon="mdiClockFast" />
-            <span>{{ $t('shop.deadline_datetime') }}</span>
-          </template>
-          <v-card-text>
-            <v-row>
-              <v-col cols="6">
-                <v-select
-                  v-model="deadlineDaysBefore"
-                  :items="SHOP_DEADLINE_DATE_ARRAY"
-                  outlined
-                  dense
-                  :label="$t('shop.deadline_date')"
-                />
-              </v-col>
-              <v-col cols="6">
-                <v-select
-                  v-model="shop.shop_deadline_datetime.time"
-                  :items="shopDeadlineTimeArray"
-                  outlined
-                  dense
-                  :label="$t('shop.deadline_time')"
-                />
-              </v-col>
-            </v-row>
-          </v-card-text>
-          <v-card-text class="hint-text">
-            <div v-html="$t('shop.deadline_hint')"></div>
-          </v-card-text>
-          <v-card-text>
-            <v-btn type="submit" :disabled="!isValid" :loading="isSaving">{{ $t('shop.submit') }}</v-btn>
-          </v-card-text>
-        </v-card>
+        <v-alert type="info" variant="tonal" class="my-10">
+          {{ $t('shop.service_formats_moved') }}
+          <router-link :to="getServiceFormatsPath()">{{ $t('navigation.service_formats') }}</router-link>
+        </v-alert>
         <v-card class="my-10" flat>
           <template v-slot:title>
             <v-icon size="40" class="text--primary me-3" :icon="mdiEmailMultipleOutline" />
@@ -765,13 +433,6 @@ const minOrdersPairValidator = (range: number | null, min_orders: number | null)
       </v-col>
     </v-row>
   </v-form>
-
-  <v-row class="justify-center">
-    <v-col cols="12" sm="12" md="9" class="px-0">
-      <ServiceFormatSection v-if="savedShopId != null" :shop-id="savedShopId" />
-      <p v-else class="hint-text my-10">{{ $t('service_formats.save_shop_first') }}</p>
-    </v-col>
-  </v-row>
 
   <!-- エラーダイアログ -->
   <ConfirmDialog

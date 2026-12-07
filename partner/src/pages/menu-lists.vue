@@ -5,6 +5,7 @@ import { usePartnerStore, BokudeliPartnerMenu, BokudeliPartnerMenuList } from '@
 import MenuListEditCard from '@/components/MenuListEditCard.vue'
 import { mdiPlus, mdiDelete } from '@mdi/js'
 import { useNotification } from '@shokujii/base/composable/notification.js'
+import { getServiceFormatMenuListIds } from '@shokujii/common/schemas/PartnerServiceFormat.js'
 
 const notification = useNotification()
 const { t: $t } = useI18n()
@@ -24,18 +25,23 @@ const menuLists = computed<BokudeliPartnerMenuList[] | null>(() =>
 const menuById = computed(() => new Map(menus.value.map((menu) => [menu.menu_id, menu])))
 
 /**
- * リスト ID → そのリストを使っている業態の名前。null = 業態の読み込み中。
- * 画面で使用中の表示に使い、購読も画面を開いた時点で始める
+ * リスト ID → そのリストを使っている業態の名前（例: デリバリー（○○店））。null = 業態の読み込み中。
+ * 受け付けていない業態も数える。画面で使用中の表示に使い、購読も画面を開いた時点で始める
  */
 const formatNamesByMenuList = computed<Map<string, string[]> | null>(() => {
   const formatsByShop = partnerStore.serviceFormatsByShop
   if (formatsByShop == null) {
     return null
   }
+  const shopNames = new Map((partnerStore.shops ?? []).map((shop) => [shop.shop_id, shop.shop_name ?? '']))
   const result = new Map<string, string[]>()
   for (const format of [...formatsByShop.values()].flat()) {
-    for (const menuListId of format.menu_list_ids) {
-      result.set(menuListId, [...(result.get(menuListId) ?? []), format.name])
+    const name = $t('menu_lists.format_name', [
+      $t(`service_formats.types.${format.service_format_id}`),
+      shopNames.get(format.shop_id) ?? '',
+    ])
+    for (const menuListId of getServiceFormatMenuListIds(format)) {
+      result.set(menuListId, [...(result.get(menuListId) ?? []), name])
     }
   }
   return result

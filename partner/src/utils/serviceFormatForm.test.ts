@@ -3,77 +3,105 @@ import { FirebaseError } from 'firebase/app'
 import { UpsertServiceFormatRequestSchema } from '@shokujii/common/apis/serviceFormat.js'
 import { PartnerServiceFormat } from '@shokujii/common/schemas/PartnerServiceFormat.js'
 import {
+  findServiceFormatFormError,
   newServiceFormatForm,
   serviceFormatErrorKey,
   toServiceFormatForm,
   toUpsertServiceFormatRequest,
 } from './serviceFormatForm.js'
 
-const ids = { shop_id: 'shop-1', service_format_id: 'sf-1', create: true }
+const HOUR = 60 * 60 * 1000
 
 describe('toUpsertServiceFormatRequest', () => {
-  it('デリバリーは日前の期限を送り、曜日を昇順にし、空欄の最大個数は送らない', () => {
-    const request = toUpsertServiceFormatRequest(
-      { ...newServiceFormatForm(), name: ' 平日ランチ ', weekdays: [3, 1], menu_list_ids: ['list-1'] },
-      ids,
-    )
-    expect(request.order_deadline).toEqual({ kind: 'days_before', days_before: 1, time: '15:00' })
-    expect(request.weekdays).toEqual([1, 3])
-    expect(request.name).toBe('平日ランチ')
-    expect(request).not.toHaveProperty('max_quantity_per_order')
+  it('デリバリーは配達距離を両方入力した行だけ送り、空欄の最大個数は送らない', () => {
+    const form = { ...newServiceFormatForm(), is_accepting: true, menu_list_id: 'list-1' }
+    form.range_min_orders[3] = { range: 20, min_orders: null }
+    const request = toUpsertServiceFormatRequest(form, { shop_id: 'shop-1', service_format_id: 'delivery' })
+    expect(request.hours[0]).toEqual({
+      is_open: true,
+      time_start: '6:00',
+      time_end: '23:00',
+      time_start2: '',
+      time_end2: '',
+    })
+    expect(request.range_min_orders).toEqual([
+      { range: 2, min_orders: 4 },
+      { range: 5, min_orders: 6 },
+      { range: 10, min_orders: 8 },
+    ])
+    expect(request.menu_list_id).toBe('list-1')
+    expect(request.menu_list_ids_by_part).toBeUndefined()
+    expect('max_quantity_per_order' in request).toBe(false)
     expect(UpsertServiceFormatRequestSchema.safeParse(request).success).toBe(true)
   })
 
-  it('テイクアウトは分前の期限と最大個数を数で送る', () => {
-    const request = toUpsertServiceFormatRequest(
-      {
-        ...newServiceFormatForm(),
-        name: 'テイクアウト',
-        service_format: 'takeout',
-        weekdays: [1],
-        menu_list_ids: ['list-1', 'list-2'],
-        minutes_before: '30',
-        max_quantity_per_order: '10',
-      },
-      ids,
-    )
-    expect(request.order_deadline).toEqual({ kind: 'minutes_before', minutes_before: 30 })
+  it('イートインは部ごとのリストだけを送り、配達距離・単一のリストは送らない', () => {
+    const form = {
+      ...newServiceFormatForm(),
+      menu_list_id: 'list-1',
+      menu_list_ids_by_part: { part1: ['list-1'], part2: [] },
+      max_quantity_per_order: '10',
+    }
+    const request = toUpsertServiceFormatRequest(form, { shop_id: 'shop-1', service_format_id: 'eatin' })
+    expect(request.menu_list_id).toBeUndefined()
+    expect(request.range_min_orders).toBeUndefined()
+    expect(request.menu_list_ids_by_part).toEqual({ part1: ['list-1'], part2: [] })
     expect(request.max_quantity_per_order).toBe(10)
     expect(UpsertServiceFormatRequestSchema.safeParse(request).success).toBe(true)
   })
 
-  it('数でない入力は検証で弾かれる値にする', () => {
-    const request = toUpsertServiceFormatRequest(
-      { ...newServiceFormatForm(), service_format: 'eatin', minutes_before: '1.5', weekdays: [1], name: 'x' },
-      ids,
-    )
-    expect(UpsertServiceFormatRequestSchema.safeParse(request).success).toBe(false)
+  it('保存済みの業態をフォームに戻すと同じ内容を送る', () => {
+    const format = new PartnerServiceFormat('partner-1', 'shop-1', 'takeout', {
+      is_accepting: true,
+      hours: Array(7).fill({ is_open: true, time_start: '11:00', time_end: '14:00', time_start2: '', time_end2: '' }),
+      order_deadline: { days_before: 0, time: 3 * HOUR },
+      menu_list_id: 'list-1',
+      max_quantity_per_order: 5,
+    })
+    const request = toUpsertServiceFormatRequest(toServiceFormatForm(format), {
+      shop_id: 'shop-1',
+      service_format_id: 'takeout',
+    })
+    expect(request).toMatchObject({
+      is_accepting: true,
+      order_deadline: { days_before: 0, time: 3 * HOUR },
+      menu_list_id: 'list-1',
+      max_quantity_per_order: 5,
+    })
+    expect(request.hours[1]?.time_start).toBe('11:00')
   })
 })
 
-describe('toServiceFormatForm', () => {
-  it('保存済みの業態をフォームに戻せる', () => {
-    const format = new PartnerServiceFormat('partner-1', 'shop-1', 'sf-1', {
-      name: 'イートイン',
-      service_format: 'eatin',
-      weekdays: [0, 6],
-      time_start: '18:00',
-      time_end: '21:00',
-      menu_list_ids: ['list-1'],
-      order_deadline: { kind: 'minutes_before', minutes_before: 120 },
-      max_quantity_per_order: 4,
-    })
-    const form = toServiceFormatForm(format)
-    expect(form.minutes_before).toBe('120')
-    expect(form.max_quantity_per_order).toBe('4')
-    expect(toUpsertServiceFormatRequest(form, { ...ids, create: false }).order_deadline).toEqual(format.order_deadline)
+describe('findServiceFormatFormError', () => {
+  it('受け付けるときはメニューリストが必要。受け付けないなら不要', () => {
+    expect(findServiceFormatFormError({ ...newServiceFormatForm(), is_accepting: true }, 'takeout')).toBe(
+      'menu_list_required',
+    )
+    expect(findServiceFormatFormError(newServiceFormatForm(), 'takeout')).toBeNull()
+  })
+
+  it('イートインで第2部の時間があれば第2部のリストも必要', () => {
+    const form = newServiceFormatForm()
+    form.is_accepting = true
+    form.menu_list_ids_by_part = { part1: ['list-1'], part2: [] }
+    form.hours = form.hours.map((day) => ({
+      ...day,
+      time_end: 14 * HOUR,
+      time_start2: 17 * HOUR,
+      time_end2: 22 * HOUR,
+    }))
+    expect(findServiceFormatFormError(form, 'eatin')).toBe('part2_menu_list_required')
   })
 })
 
 describe('serviceFormatErrorKey', () => {
-  it('Callable のエラーを文言キーに変え、知らないエラーは既定のキー', () => {
-    const overlapping = new FirebaseError('functions/failed-precondition', 'service-format-overlapping')
-    expect(serviceFormatErrorKey(overlapping, 'fallback')).toBe('service_formats.errors.overlapping')
-    expect(serviceFormatErrorKey(new Error('x'), 'fallback')).toBe('fallback')
+  it('Callable のエラーメッセージを文言キーに変え、知らないものは fallback', () => {
+    expect(
+      serviceFormatErrorKey(
+        new FirebaseError('functions/failed-precondition', 'service-format-menu-list-missing'),
+        'x',
+      ),
+    ).toBe('service_formats.errors.menu_list_missing')
+    expect(serviceFormatErrorKey(new Error('boom'), 'x')).toBe('x')
   })
 })

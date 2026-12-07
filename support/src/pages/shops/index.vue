@@ -4,7 +4,10 @@ import { useI18n } from 'vue-i18n'
 import { useShopListStore } from '@shokujii/base/stores/shopList.js'
 import { updateShopStatus } from '@shokujii/base/stores/partner.js'
 import type { BokudeliPartnerShop } from '@shokujii/base/stores/partner.js'
-import { convertToDatetime, convertToTimeString } from '@shokujii/common/utils/datetime.js'
+import { useServiceFormatListStore } from '@shokujii/base/stores/serviceFormatList.js'
+import { serviceFormatDeadlineLabel, serviceFormatWeeklyHours } from '@shokujii/base/utils/serviceFormatLabels.js'
+import { serviceFormatOrder, type PartnerServiceFormat } from '@shokujii/common/schemas/PartnerServiceFormat.js'
+import { convertToDatetime } from '@shokujii/common/utils/datetime.js'
 import ConfirmSwitch from '@/components/ConfirmSwitch.vue'
 import SupportFilterChip from '@/components/SupportFilterChip.vue'
 import SupportPageHeader from '@/components/SupportPageHeader.vue'
@@ -12,7 +15,6 @@ import SupportDetailDrawer from '@/components/SupportDetailDrawer.vue'
 import SupportDetailField from '@/components/SupportDetailField.vue'
 import type { Notification } from '@shokujii/base/types/index.js'
 import { matchesSearch } from '@/utils/search'
-import { summarizeRangeMinOrders } from '@/utils/format'
 import { isQueryFlagActive, withQueryFlag } from '@/utils/queryFlag'
 
 const PAGE_SIZE = 30
@@ -82,29 +84,40 @@ const showingCount = computed(() => {
   return filteredShops.value.length
 })
 
-/** shop_time / shop_deadline_datetime の時刻はタイムゾーンを持たない「その日の経過ミリ秒」なので UTC で整形する */
-const formatTimeOfDay = (millis: number | null): string => (millis == null ? '' : convertToTimeString(millis, 'UTC'))
+const serviceFormatListStore = useServiceFormatListStore()
+void serviceFormatListStore.load()
 
-const formatBusinessHoursLine = (time: BokudeliPartnerShop['shop_time'][number], index: number): string => {
-  if (!time.is_open) {
-    return `${weekdayLabels.value[index] ?? ''}: ${$t('shops.is_open_off')}`
+/** 店舗の業態（デリバリー・テイクアウト・イートインの順）。null = 読み込み中 */
+const formatsOf = (shop: BokudeliPartnerShop): PartnerServiceFormat[] | null => {
+  const formatsByShopId = serviceFormatListStore.formatsByShopId
+  if (formatsByShopId == null) {
+    return null
   }
-  let line = `${weekdayLabels.value[index] ?? ''}: ${formatTimeOfDay(time.time_start)}-${formatTimeOfDay(time.time_end)}`
-  if (time.time_start2 != null && time.time_end2 != null) {
-    line += ` / ${formatTimeOfDay(time.time_start2)}-${formatTimeOfDay(time.time_end2)}`
-  }
-  return line
+  return [...(formatsByShopId.get(shop.shop_id) ?? [])].sort(
+    (a, b) => serviceFormatOrder(a.service_format_id) - serviceFormatOrder(b.service_format_id),
+  )
 }
 
-const countOpenDays = (shop: BokudeliPartnerShop): number => shop.shop_time.filter((time) => time.is_open).length
-
-const rangeSummaryLabel = (shop: BokudeliPartnerShop): string => {
-  const summary = summarizeRangeMinOrders(shop.shop_range_min_orders)
-  if (summary == null) {
-    return '—'
+/** 一覧の「受け付ける業態」。読み込み中は空 */
+const acceptingFormatsLabel = (shop: BokudeliPartnerShop): string => {
+  const formats = formatsOf(shop)
+  if (formats == null) {
+    return ''
   }
-  return $t('shops.range_min_orders_summary', { range: summary.shortestKm, count: summary.smallestCount })
+  const accepting = formats.filter((format) => format.is_accepting)
+  return accepting.length === 0
+    ? $t('shops.no_accepting_format')
+    : accepting.map((format) => $t(`service_format.types.${format.service_format_id}`)).join('・')
 }
+
+const formatTitle = (format: PartnerServiceFormat): string =>
+  `${$t(`service_format.types.${format.service_format_id}`)}（${format.is_accepting ? $t('shops.format_accepting') : $t('shops.format_not_accepting')}）`
+
+const weeklyHoursLines = (format: PartnerServiceFormat): string[] =>
+  serviceFormatWeeklyHours(format).map(
+    (day) =>
+      `${weekdayLabels.value[day.dayOfWeek] ?? ''}: ${day.ranges.length === 0 ? $t('service_format.detail.closed_day') : day.ranges.join(' / ')}`,
+  )
 
 const updating = ref<Set<string>>(new Set())
 
@@ -161,6 +174,10 @@ const setPendingFilter = (active: boolean): void => {
         {{ $t('common.load_failed') }}
         <v-btn variant="text" size="small" @click="shopListStore.reload()">{{ $t('common.retry') }}</v-btn>
       </v-alert>
+      <v-alert v-if="serviceFormatListStore.loadError" type="error" variant="tonal" class="ma-4">
+        {{ $t('shops.service_formats_load_failed') }}
+        <v-btn variant="text" size="small" @click="serviceFormatListStore.reload()">{{ $t('common.retry') }}</v-btn>
+      </v-alert>
 
       <div class="support-table-wrap">
         <v-table density="compact" class="support-table">
@@ -168,8 +185,7 @@ const setPendingFilter = (active: boolean): void => {
             <tr>
               <th>{{ $t('shops.name') }}</th>
               <th>{{ $t('shops.address') }}</th>
-              <th>{{ $t('shops.business_hours') }}</th>
-              <th>{{ $t('shops.range_min_orders') }}</th>
+              <th>{{ $t('shops.service_formats') }}</th>
               <th>{{ $t('shops.created_at') }}</th>
               <th>{{ $t('shops.is_open') }}</th>
               <th>{{ $t('shops.is_approved') }}</th>
@@ -190,23 +206,7 @@ const setPendingFilter = (active: boolean): void => {
               <td>
                 <span class="line-clamp-2">{{ shop.shop_postcode }} {{ shop.fullAddress }}</span>
               </td>
-              <td class="support-table-col-nowrap">
-                <v-menu open-on-hover location="start" :close-on-content-click="false">
-                  <template #activator="{ props: menuProps }">
-                    <button type="button" class="support-hours-trigger" v-bind="menuProps" @click.stop>
-                      {{ $t('shops.business_hours_summary', { count: countOpenDays(shop) }) }}
-                    </button>
-                  </template>
-                  <v-card>
-                    <v-card-text class="support-hours-menu text-caption py-2">
-                      <div v-for="(time, index) in shop.shop_time" :key="index">
-                        {{ formatBusinessHoursLine(time, index) }}
-                      </div>
-                    </v-card-text>
-                  </v-card>
-                </v-menu>
-              </td>
-              <td class="support-table-col-nowrap">{{ rangeSummaryLabel(shop) }}</td>
+              <td class="support-table-col-nowrap">{{ acceptingFormatsLabel(shop) }}</td>
               <td class="support-table-col-nowrap">{{ convertToDatetime(shop.createdAt) }}</td>
               <td>
                 <ConfirmSwitch
@@ -229,7 +229,7 @@ const setPendingFilter = (active: boolean): void => {
               </td>
             </tr>
             <tr v-if="filteredShops != null && filteredShops.length === 0">
-              <td colspan="7" class="text-center py-6">
+              <td colspan="6" class="text-center py-6">
                 {{ shops != null && shops.length > 0 ? $t('common.search_no_match') : $t('common.no_data') }}
               </td>
             </tr>
@@ -255,19 +255,19 @@ const setPendingFilter = (active: boolean): void => {
           <div>{{ selected.shop_phone }}</div>
           <div>{{ selected.shop_email }}</div>
         </SupportDetailField>
-        <SupportDetailField :label="$t('shops.deadline')">
-          {{ $t('shops.deadline_days_before', { days: selected.shop_deadline_datetime.days_before }) }}
-          {{ formatTimeOfDay(selected.shop_deadline_datetime.time) }}
-        </SupportDetailField>
-        <SupportDetailField :label="$t('shops.range_min_orders')">
-          <div v-for="(item, index) in selected.shop_range_min_orders" :key="index">
+        <SupportDetailField
+          v-for="format in formatsOf(selected) ?? []"
+          :key="format.service_format_id"
+          :label="formatTitle(format)"
+        >
+          <div v-for="line in weeklyHoursLines(format)" :key="line">{{ line }}</div>
+          <div>{{ $t('service_format.detail.deadline') }}: {{ serviceFormatDeadlineLabel(format, $t) }}</div>
+          <div v-for="(item, index) in format.range_min_orders ?? []" :key="index">
             {{ $t('shops.range_min_orders_item', { range: item.range, count: item.min_orders }) }}
           </div>
         </SupportDetailField>
-        <SupportDetailField :label="$t('shops.business_hours')">
-          <div v-for="(time, index) in selected.shop_time" :key="index">
-            {{ formatBusinessHoursLine(time, index) }}
-          </div>
+        <SupportDetailField v-if="formatsOf(selected)?.length === 0" :label="$t('shops.service_formats')">
+          {{ $t('shops.no_format') }}
         </SupportDetailField>
         <SupportDetailField :label="$t('shops.created_at')">
           {{ convertToDatetime(selected.createdAt) }}

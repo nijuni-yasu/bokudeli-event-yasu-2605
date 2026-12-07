@@ -11,7 +11,11 @@ import { PartnerShop } from '@shokujii/common/schemas/PartnerShop.js'
 import { PartnerMenu } from '@shokujii/common/schemas/PartnerMenu.js'
 import { PartnerOption } from '@shokujii/common/schemas/PartnerOption.js'
 import { PartnerMenuList } from '@shokujii/common/schemas/PartnerMenuList.js'
-import { PartnerServiceFormat } from '@shokujii/common/schemas/PartnerServiceFormat.js'
+import {
+  PartnerServiceFormat,
+  ServiceFormatTypeSchema,
+  serviceFormatOrder,
+} from '@shokujii/common/schemas/PartnerServiceFormat.js'
 import type { UpsertServiceFormatRequest } from '@shokujii/common/apis/serviceFormat.js'
 import { defineStore } from 'pinia'
 import {
@@ -21,7 +25,7 @@ import {
   deletePartnerMenu,
   sortPartnerMenus,
 } from '../apis/partnerMenu.js'
-import { upsertServiceFormat, deleteServiceFormat } from '../apis/serviceFormat.js'
+import { upsertServiceFormat } from '../apis/serviceFormat.js'
 import { collection, deleteDoc, doc, getFirestore, onSnapshot, setDoc, Timestamp, updateDoc } from 'firebase/firestore'
 import { getMenuImageStoragePath, getShopCoverStoragePath } from '@shokujii/common/utils/storagePaths.js'
 import { uploadImage, convertStoragePathToURL } from '@shokujii/base/utils/storage.js'
@@ -113,7 +117,8 @@ export const serviceFormatConverter: FirestoreDataConverter<PartnerServiceFormat
     const data = snapshot.data(options)
     const shopRef = snapshot.ref.parent.parent!
     const partner_id = shopRef.parent.parent!.id
-    return new PartnerServiceFormat(partner_id, shopRef.id, snapshot.id, data)
+    // ドキュメント ID は種類（delivery / takeout / eatin）
+    return new PartnerServiceFormat(partner_id, shopRef.id, ServiceFormatTypeSchema.parse(snapshot.id), data)
   },
 }
 
@@ -284,7 +289,7 @@ export const usePartnerStore = (partnerId: string) => {
         result.set(
           shop.shop_id,
           [...formats].sort(
-            (a, b) => a.service_format.localeCompare(b.service_format) || a.time_start.localeCompare(b.time_start),
+            (a, b) => serviceFormatOrder(a.service_format_id) - serviceFormatOrder(b.service_format_id),
           ),
         )
       }
@@ -413,17 +418,9 @@ export const usePartnerStore = (partnerId: string) => {
       return await deleteDoc(menuListRef)
     }
 
-    /** 新しい業態の ID（保存は Callable が行う） */
-    const newServiceFormatId = (shopId: string): string =>
-      doc(collection(partnerRef, 'shops', shopId, 'service_formats')).id
-
-    /** 時間帯の重なり・メニューリストの所属・使用中イベントの検査は Callable が行う（03 §5.6） */
+    /** 業態の保存。ドキュメント ID は種類。メニューリストの所属・内容の検査は Callable が行う（03 §5.6） */
     const saveServiceFormat = async (input: UpsertServiceFormatRequest): Promise<void> => {
       await upsertServiceFormat(input)
-    }
-
-    const removeServiceFormat = async (shopId: string, serviceFormatId: string): Promise<void> => {
-      await deleteServiceFormat({ shop_id: shopId, service_format_id: serviceFormatId })
     }
 
     return {
@@ -443,9 +440,7 @@ export const usePartnerStore = (partnerId: string) => {
       updateMenuSortOrder,
       saveMenuList,
       deleteMenuList,
-      newServiceFormatId,
       saveServiceFormat,
-      removeServiceFormat,
       unsubscribe: () => {
         unsubscribeShops?.()
         unsubscribeShops = null
