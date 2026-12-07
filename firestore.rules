@@ -297,6 +297,26 @@ service cloud.firestore {
                 allow read: if true
                 allow write: if false
             }
+            // メニューリスト（#2562）。件数が小さく参照が partner 内で閉じるため、店舗本人（またはサポート）が直接書く。
+            // メニューの所属・削除済みはクライアントが弾き、承認トリガーは欠落したメニューを読み飛ばす（03 §5.5）
+            match /menu_lists/{menuList} {
+                function canWriteMenuList() {
+                    return (request.auth != null && request.auth.uid == partner_id) || isSupport();
+                }
+                function isValidMenuList() {
+                    let data = request.resource.data;
+                    return data.partner_id == partner_id
+                        && data.menu_list_name is string
+                        && data.menu_list_name.size() >= 1
+                        && data.menu_list_name.size() <= 80
+                        && data.menu_ids is list
+                        && data.menu_ids.size() >= 1
+                        && data.menu_ids.size() <= 100;
+                }
+                allow read: if true
+                allow create, update: if canWriteMenuList() && isValidMenuList()
+                allow delete: if canWriteMenuList()
+            }
         }
         match /communities/{community} {
             // コミュマネかを判定する関数

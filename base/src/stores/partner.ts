@@ -10,6 +10,7 @@ import type {
 import { PartnerShop } from '@shokujii/common/schemas/PartnerShop.js'
 import { PartnerMenu } from '@shokujii/common/schemas/PartnerMenu.js'
 import { PartnerOption } from '@shokujii/common/schemas/PartnerOption.js'
+import { PartnerMenuList } from '@shokujii/common/schemas/PartnerMenuList.js'
 import { defineStore } from 'pinia'
 import {
   savePartnerMenu,
@@ -18,7 +19,7 @@ import {
   deletePartnerMenu,
   sortPartnerMenus,
 } from '../apis/partnerMenu.js'
-import { collection, doc, getFirestore, onSnapshot, setDoc, Timestamp, updateDoc } from 'firebase/firestore'
+import { collection, deleteDoc, doc, getFirestore, onSnapshot, setDoc, Timestamp, updateDoc } from 'firebase/firestore'
 import { getMenuImageStoragePath, getShopCoverStoragePath } from '@shokujii/common/utils/storagePaths.js'
 import { uploadImage, convertStoragePathToURL } from '@shokujii/base/utils/storage.js'
 import { reportClientError } from '@shokujii/base/utils/reportClientError.js'
@@ -41,6 +42,13 @@ export class BokudeliPartnerOption extends PartnerOption {
   constructor(partner_id: string, option_id: string | null, src: Partial<PartnerOption>) {
     option_id = option_id ?? doc(collection(db, 'partners', partner_id, 'options')).id
     super(partner_id, option_id, { ...src })
+  }
+}
+
+export class BokudeliPartnerMenuList extends PartnerMenuList {
+  constructor(partner_id: string, menu_list_id: string | null, src: Partial<PartnerMenuList>) {
+    menu_list_id = menu_list_id ?? doc(collection(db, 'partners', partner_id, 'menu_lists')).id
+    super(partner_id, menu_list_id, { ...src })
   }
 }
 
@@ -79,6 +87,17 @@ const menuConverter: FirestoreDataConverter<BokudeliPartnerMenu> = {
   },
 }
 
+const menuListConverter: FirestoreDataConverter<BokudeliPartnerMenuList> = {
+  toFirestore: (menuList: BokudeliPartnerMenuList): DocumentData => {
+    return menuList.toFirestore()
+  },
+  fromFirestore: (snapshot: QueryDocumentSnapshot, options: SnapshotOptions) => {
+    const data = snapshot.data(options)
+    const partner_id = snapshot.ref.parent.parent!.id
+    return new BokudeliPartnerMenuList(partner_id, snapshot.id, data)
+  },
+}
+
 const db = getFirestore()
 
 /**
@@ -105,6 +124,7 @@ export const usePartnerStore = (partnerId: string) => {
     const _shops = ref<BokudeliPartnerShop[] | null>(null)
     const _menus = ref<BokudeliPartnerMenu[] | null>(null)
     const _options = ref<BokudeliPartnerOption[] | null>(null)
+    const _menuLists = ref<BokudeliPartnerMenuList[] | null>(null)
     const _shopImageCacheBusters = ref<Map<string, number>>(new Map())
     const _menuImageCacheBusters = ref<Map<string, number>>(new Map())
 
@@ -170,6 +190,35 @@ export const usePartnerStore = (partnerId: string) => {
     const options = computed(() => {
       subscribeOptions()
       return _options.value
+    })
+
+    let unsubscribeMenuLists: Unsubscribe | null = null
+    const subscribeMenuLists = () => {
+      if (unsubscribeMenuLists == null) {
+        unsubscribeMenuLists = onSnapshot(
+          collection(partnerRef, 'menu_lists').withConverter(menuListConverter),
+          (menuListsSnapshot) => {
+            _menuLists.value = menuListsSnapshot.docs.flatMap((menuListDoc) => {
+              try {
+                return menuListDoc.data()
+              } catch (err) {
+                console.error(err)
+                reportClientError(err, { documentPath: menuListDoc.ref.path, severity: 'warn' })
+                return []
+              }
+            })
+          },
+        )
+      }
+    }
+
+    /** メニューリスト。作成日の古い順 */
+    const menuLists = computed(() => {
+      subscribeMenuLists()
+      if (_menuLists.value == null) {
+        return null
+      }
+      return [..._menuLists.value].sort((a, b) => a.created_at - b.created_at)
     })
 
     const menus = computed(() => {
@@ -283,10 +332,22 @@ export const usePartnerStore = (partnerId: string) => {
 
     const updateMenuSortOrder = async (menuIds: string[]) => await sortPartnerMenus({ menu_ids: menuIds })
 
+    /** メニューの所属・削除済みの検査は呼び出し側で行う（03 §5.5） */
+    const saveMenuList = async (data: BokudeliPartnerMenuList): Promise<void> => {
+      const menuListRef = doc(partnerRef, 'menu_lists', data.menu_list_id).withConverter(menuListConverter)
+      return await setDoc(menuListRef, data)
+    }
+
+    const deleteMenuList = async (menuListId: string): Promise<void> => {
+      const menuListRef = doc(partnerRef, 'menu_lists', menuListId).withConverter(menuListConverter)
+      return await deleteDoc(menuListRef)
+    }
+
     return {
       shops,
       menus,
       options,
+      menuLists,
       shopImageUrls,
       menuImageUrls,
       getLoadedShops,
@@ -296,6 +357,8 @@ export const usePartnerStore = (partnerId: string) => {
       updateOption,
       deleteOption,
       updateMenuSortOrder,
+      saveMenuList,
+      deleteMenuList,
       unsubscribe: () => {
         unsubscribeShops?.()
         unsubscribeShops = null
@@ -303,6 +366,8 @@ export const usePartnerStore = (partnerId: string) => {
         unsubscribeMenus = null
         unsubscribeOptions?.()
         unsubscribeOptions = null
+        unsubscribeMenuLists?.()
+        unsubscribeMenuLists = null
       },
     }
   })

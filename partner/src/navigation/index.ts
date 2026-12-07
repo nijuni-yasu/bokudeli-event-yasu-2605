@@ -1,10 +1,11 @@
 import type { HorizontalNavItems, VerticalNavItems } from '@layouts/types'
-import { getMenuPath, getOptionsPath, getOrderPath, getShopPath } from './utils'
+import { getMenuListsPath, getMenuPath, getOptionsPath, getOrderPath, getShopPath } from './utils'
 import {
   mdiHome,
   mdiStorefrontOutline,
   mdiFoodForkDrink,
   mdiFormatListCheckbox,
+  mdiFormatListBulleted,
   mdiTruckOutline,
   mdiLightbulbOnOutline,
   mdiHeartOutline,
@@ -32,6 +33,11 @@ export const useNavItems = (): HorizontalNavItems | VerticalNavItems => {
       title: $t('navigation.option'),
       to: { path: getOptionsPath() },
       icon: { icon: mdiFormatListCheckbox },
+    },
+    {
+      title: $t('navigation.menu_list'),
+      to: { path: getMenuListsPath() },
+      icon: { icon: mdiFormatListBulleted },
     },
     {
       title: $t('navigation.order'),
