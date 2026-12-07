@@ -27,9 +27,6 @@ const menuLists = computed(() => partnerStore.menuLists ?? [])
 /** まだ保存していないメニュー（ID は開いたときに採番済み） */
 const isNewMenu = (menu: BokudeliPartnerMenu): boolean => menus.value.find((m) => m.menu_id === menu.menu_id) == null
 
-/** 新規作成で「入れるメニューリスト」にチェックしたリスト（#2562） */
-const newMenuListIds = ref<string[]>([])
-
 // 並び替え用のローカル状態
 const sortMenuIds = ref<string[]>([])
 const originalMenuIds = ref<string[]>([])
@@ -65,6 +62,36 @@ const sortedMenus = computed<BokudeliPartnerMenu[]>({
 const targetMenu: Ref<BokudeliPartnerMenu | null> = ref(null)
 const isSaving = ref(false)
 
+/**
+ * 新規作成の「入れるメニューリスト」の初期チェック（#2562）。業態とメニューリストを読み終えるまで null。
+ * 購読は参照したときに始まるため、ダイアログを開く前から下の watch で参照しておく
+ */
+const defaultNewMenuListIds = computed<string[] | null>(() => {
+  const formatsByShop = partnerStore.serviceFormatsByShop
+  const loadedMenuLists = partnerStore.menuLists
+  if (formatsByShop == null || loadedMenuLists == null) {
+    return null
+  }
+  return getDefaultNewMenuListIds(
+    formatsByShop,
+    loadedMenuLists.map((menuList) => menuList.menu_list_id),
+  )
+})
+
+/** 新規作成で「入れるメニューリスト」にチェックしたリスト。初期チェックを入れるまで null */
+const newMenuListIds = ref<string[] | null>(null)
+
+// 読み込み前に新規作成を開いたときは、読み終えたところで初期チェックを入れる
+watch(
+  defaultNewMenuListIds,
+  (ids) => {
+    if (ids != null && newMenuListIds.value == null && targetMenu.value != null && isNewMenu(targetMenu.value)) {
+      newMenuListIds.value = [...ids]
+    }
+  },
+  { immediate: true },
+)
+
 const dialog = computed({
   get: () => targetMenu.value != null,
   set: (value) => {
@@ -76,14 +103,8 @@ const dialog = computed({
 
 const openDialog = (menu: BokudeliPartnerMenu) => {
   targetMenu.value = Object.assign(Object.create(Object.getPrototypeOf(menu)), menu)
-  const formatsByShop = partnerStore.serviceFormatsByShop
-  newMenuListIds.value =
-    isNewMenu(menu) && formatsByShop != null
-      ? getDefaultNewMenuListIds(
-          formatsByShop,
-          menuLists.value.map((menuList) => menuList.menu_list_id),
-        )
-      : []
+  const defaults = defaultNewMenuListIds.value
+  newMenuListIds.value = !isNewMenu(menu) ? [] : defaults == null ? null : [...defaults]
 }
 const saveMenu = async (menu: BokudeliPartnerMenu, file: File | null): Promise<boolean> => {
   if (isSaving.value) {
@@ -108,6 +129,11 @@ const saveMenu = async (menu: BokudeliPartnerMenu, file: File | null): Promise<b
       return false
     }
     const isNew = isNewMenu(menu)
+    const addToMenuListIds = isNew ? newMenuListIds.value : []
+    if (addToMenuListIds == null) {
+      notification.show($t('menu.save_loading'), 'error')
+      return false
+    }
     // 新規作成の場合、menu_sort_number を設定
     if (isNew) {
       // 既存のメニュー数をカウントして最後の値にする
@@ -116,7 +142,7 @@ const saveMenu = async (menu: BokudeliPartnerMenu, file: File | null): Promise<b
     }
     // 編集保存の場合、menu_sort_number は既に targetMenu に設定されているので変更しない
 
-    await partnerStore.updateMenu(menu, file ?? undefined, isNew ? newMenuListIds.value : [])
+    await partnerStore.updateMenu(menu, file ?? undefined, addToMenuListIds)
     notification.show($t('menu.saved'), 'success')
     dialog.value = false
     return true
@@ -258,7 +284,9 @@ const saveSortOrder = async () => {
       <template #title> {{ targetMenu.menu_id == null ? $t('menu.add') : $t('menu.edit') }} </template>
       <template v-if="isNewMenu(targetMenu) && menuLists.length > 0" #extra>
         <div class="text-subtitle-2">{{ $t('menu_lists.new_menu_lists') }}</div>
+        <v-progress-circular v-if="newMenuListIds == null" indeterminate size="20" />
         <v-checkbox
+          v-else
           v-for="menuList in menuLists"
           :key="menuList.menu_list_id"
           v-model="newMenuListIds"

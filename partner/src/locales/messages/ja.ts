@@ -169,6 +169,7 @@ export default {
     delete_confirm: 'メニューを削除しますか？',
     saved: 'メニューを保存しました',
     save_error: '保存できませんでした',
+    save_loading: '業態とメニューリストを読み込み中です。少し待ってからもう一度お試しください。',
     save_error_menu_list_missing: '選んだメニューリストが削除されていました。画面を開き直してください。',
     save_error_menu_list_full:
       'メニューリストに入るメニューは 100 品までです。チェックを外すか、メニューリストを整理してください。',

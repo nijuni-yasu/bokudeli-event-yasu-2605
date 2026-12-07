@@ -9,7 +9,10 @@ import type { DayHours } from '@shokujii/common/schemas/shopHours.js'
 const hours = defineModel<DayHours[]>({ required: true })
 
 const { t: $t, tm: $tm } = useI18n()
-const dayOfWeek = $tm('day_of_week') as Record<number, string>
+const dayOfWeek = computed((): string[] => {
+  const raw = $tm('day_of_week')
+  return Array.isArray(raw) ? raw.map((item) => String(item)) : []
+})
 
 /** 6:00 から 15 分刻みで 72 個（翌 0 時まで） */
 const makeTimeArray = (start: number, num: number) =>
