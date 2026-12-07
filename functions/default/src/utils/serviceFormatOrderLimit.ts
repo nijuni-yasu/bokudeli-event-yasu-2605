@@ -1,24 +1,28 @@
 import { HttpsError } from 'firebase-functions/https'
 import type { Transaction } from 'firebase-admin/firestore'
-import { exceedsMaxQuantityPerOrder, maxQuantityPerOrderMessage } from '@shokujii/common/utils/serviceFormatEvent.js'
+import {
+  exceedsMaxQuantityPerOrder,
+  maxQuantityPerOrderMessage,
+  resolveEventServiceFormatId,
+} from '@shokujii/common/utils/serviceFormatEvent.js'
+import type { ServiceFormatType } from '@shokujii/common/schemas/PartnerServiceFormat.js'
 import { isPartnerSuppliedItem } from '@shokujii/common/utils/eventItemType.js'
 import type { EventItemTypeType } from '@shokujii/common/schemas/EventItemType.js'
 import { Partner } from '../stores/partner.js'
 
+type EventServiceFormatRef = { partner_id: string; shop_id: string; service_format_id?: ServiceFormatType }
+
 /**
- * イベントの業態の「1 注文あたりの最大個数」（#2564）。業態のないイベント・上限なし・業態が見つからないときは null。
- * 業態は使っているイベントがある間は削除できない（#2563）ので、見つからないのはデータ不整合のときだけ
+ * イベントの業態の「1 注文あたりの最大個数」（#2564）。上限なし・業態が見つからないときは null。
+ * 業態のない既存イベントはデリバリー業態の値を使う（15 §4.8）
  */
 export async function getEventMaxQuantityPerOrder(
-  event: { partner_id: string; shop_id: string; service_format_id?: string },
+  event: EventServiceFormatRef,
   transaction: Transaction,
 ): Promise<number | null> {
-  if (event.service_format_id == null) {
-    return null
-  }
   const format = await new Partner(event.partner_id).getServiceFormat(
     event.shop_id,
-    event.service_format_id,
+    resolveEventServiceFormatId(event),
     transaction,
   )
   return format?.max_quantity_per_order ?? null
@@ -36,7 +40,7 @@ export function assertWithinMaxQuantityPerOrder(max: number | null, count: numbe
  * 数えるのはお店が出すメニューだけ。カート追加後に上限が下がることがあるため、確定と Stripe の決済開始の両方で呼ぶ
  */
 export async function assertOrdersWithinServiceFormatMaxQuantity(
-  event: { partner_id: string; shop_id: string; service_format_id?: string },
+  event: EventServiceFormatRef,
   orders: { item_type?: EventItemTypeType }[],
   transaction: Transaction,
 ): Promise<void> {

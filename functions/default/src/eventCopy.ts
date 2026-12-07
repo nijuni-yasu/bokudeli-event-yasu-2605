@@ -2,11 +2,14 @@ import { getStorage } from 'firebase-admin/storage'
 import { onCall, HttpsError } from 'firebase-functions/https'
 import type { EventCopyRequest, EventCopyResponse } from '@shokujii/common/apis/eventCopy.js'
 import type { PartnerShop } from '@shokujii/common/schemas/PartnerShop.js'
-import { formatCopyEventDateSuffix, isInShopTime } from '@shokujii/common/utils/datetime.js'
+import type { ServiceFormatType } from '@shokujii/common/schemas/PartnerServiceFormat.js'
+import { formatCopyEventDateSuffix } from '@shokujii/common/utils/datetime.js'
 import {
-  canCarryOverServiceFormat,
   computeServiceFormatDeadlineMillis,
   getCopiedServiceFormatEventTimes,
+  getSelectableMenuListIds,
+  resolveCopiedMenuListId,
+  resolveEventServiceFormatId,
 } from '@shokujii/common/utils/serviceFormatEvent.js'
 import { buildMinimumParticipantsForEventCopy } from '@shokujii/common/utils/minimumParticipants.js'
 import { getEventCoverStoragePath } from '@shokujii/common/utils/storagePaths.js'
@@ -54,19 +57,19 @@ const copyEventImage = async (srcEvent: ShokujiiEvent, newEventId: string) => {
 }
 
 type CopyServiceFormat = {
-  /** 引き継ぐ業態とメニューリスト。業態のないイベントと、引き継げないときは undefined */
-  service_format_id?: string
+  /** コピー先の業態。コピー元に無いとき（v2.18 より前のイベント）はデリバリー */
+  service_format_id: ServiceFormatType
+  /** 引き継ぐメニューリスト。引き継げないときは undefined（編集画面で店舗の選択が外れる） */
   menu_list_id?: string
   /** 引き継ぐ受取時刻（テイクアウトだけ）。引き継がないときは undefined */
   pickup_end?: number
-  /** 業態の設定から出した注文期限。業態を引き継がないときは null */
+  /** 業態の設定から出した注文期限。業態が無いときは null */
   deadline: number | null
 }
 
 /**
  * コピー先の業態・メニューリスト（15 §4.9）。
- * 業態のないイベントは現行どおり営業時間を検査し、合わなければ拒否する。
- * 業態のあるイベントは、引き継げないとき業態とメニューリストを外してコピーする。
+ * 業態は引き継ぎ、コピー先の日時で業態が受け付けない・時間が合わない・リストが削除済みのときはメニューリストを外す。
  * shop_id は外せない（DB で必須）ため、店舗の選択は編集画面を開いたときに外れ、主催者が選び直す
  */
 const resolveCopyServiceFormat = async (
@@ -75,34 +78,30 @@ const resolveCopyServiceFormat = async (
   shop: PartnerShop,
   startTime: number,
 ): Promise<CopyServiceFormat> => {
-  const { service_format_id: serviceFormatId, menu_list_id: menuListId } = srcEvent
-  if (serviceFormatId == null) {
-    if (!isInShopTime(startTime, shop)) {
-      throw new HttpsError('invalid-argument', 'Event time is not in shop time')
-    }
-    return { deadline: null }
-  }
-  const [format, menuList] = await Promise.all([
-    partner.getServiceFormat(shop.shop_id, serviceFormatId),
-    menuListId == null ? undefined : partner.getMenuList(menuListId),
-  ])
-  const copiedTimes = getCopiedServiceFormatEventTimes(format, srcEvent, startTime)
-  if (!canCarryOverServiceFormat(format, menuListId, menuList != null, copiedTimes) || format == null) {
-    logger.info('Service format not carried over to copied event', {
+  const serviceFormatId = resolveEventServiceFormatId(srcEvent)
+  const format = await partner.getServiceFormat(shop.shop_id, serviceFormatId)
+  const copiedTimes = getCopiedServiceFormatEventTimes(serviceFormatId, srcEvent, startTime)
+  const candidateIds = format == null ? [] : getSelectableMenuListIds(format, copiedTimes)
+  const existingIds = new Set(
+    (await Promise.all(candidateIds.map((id) => partner.getMenuList(id))))
+      .filter((menuList) => menuList != null)
+      .map((menuList) => menuList.id),
+  )
+  const menuListId = resolveCopiedMenuListId(format, srcEvent.menu_list_id, (id) => existingIds.has(id), copiedTimes)
+  if (menuListId == null) {
+    logger.info('Menu list not carried over to copied event', {
       srcEventId: srcEvent.id,
       serviceFormatId,
-      menuListId,
+      srcMenuListId: srcEvent.menu_list_id,
       formatExists: format != null,
-      menuListExists: menuList != null,
       startTime,
     })
-    return { deadline: null }
   }
   return {
     service_format_id: serviceFormatId,
-    menu_list_id: menuListId,
-    pickup_end: copiedTimes.event_pickup_end_datetime,
-    deadline: computeServiceFormatDeadlineMillis(format, copiedTimes),
+    ...(menuListId != null ? { menu_list_id: menuListId } : {}),
+    ...(copiedTimes.event_pickup_end_datetime != null ? { pickup_end: copiedTimes.event_pickup_end_datetime } : {}),
+    deadline: format == null ? null : computeServiceFormatDeadlineMillis(format, copiedTimes),
   }
 }
 
@@ -145,9 +144,8 @@ export const copyEventCore = async (
     partner_id: srcEvent.partner_id,
     shop_id: srcEvent.shop_id,
     shop_name: srcEvent.shop_name,
-    ...(copyFormat.service_format_id != null && copyFormat.menu_list_id != null
-      ? { service_format_id: copyFormat.service_format_id, menu_list_id: copyFormat.menu_list_id }
-      : {}),
+    service_format_id: copyFormat.service_format_id,
+    ...(copyFormat.menu_list_id != null ? { menu_list_id: copyFormat.menu_list_id } : {}),
     ...(copyFormat.pickup_end != null ? { event_pickup_end_datetime: copyFormat.pickup_end } : {}),
     event_desc: srcEvent.event_desc,
     organizer_fullname: srcEvent.organizer_fullname,
