@@ -218,6 +218,7 @@ export default {
     delete_error_in_use: '「{0}」で使っているため削除できません。先に業態設定からこのメニューリストを外してください。',
     new_menu_lists: '入れるメニューリスト',
     new_menu_lists_hint: 'デリバリー・テイクアウトで使っているリストは、はじめからチェックしています',
+    delete_error_in_event: '開催前のイベントで使っているため削除できません。イベントが終わってから削除してください。',
     delete_error_loading: '業態を読み込み中です。少し待ってからもう一度お試しください。',
     used_by: '業態で使用中: {0}',
     delete: '削除',

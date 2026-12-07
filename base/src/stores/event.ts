@@ -11,6 +11,7 @@ import {
   query,
   where,
   onSnapshot,
+  Timestamp,
   type DocumentReference,
   type Unsubscribe,
   type FirestoreDataConverter,
@@ -117,6 +118,25 @@ export const eventConverter: FirestoreDataConverter<BokudeliEvent> = {
     const community_id = snapshot.ref.parent.parent!.id
     return new BokudeliEvent(community_id, snapshot.id, data)
   },
+}
+
+/**
+ * メニューリストを使っている未終了のイベントがあるか（03 §5.5。メニューリストの削除前に確かめる）。
+ * 削除済み・中止と、終了時刻を過ぎたものは除く。下書きは含める。複合インデックスは firestore.indexes.json
+ */
+export const hasUnfinishedEventUsingMenuList = async (partnerId: string, menuListId: string): Promise<boolean> => {
+  const snapshot = await getDocs(
+    query(
+      collectionGroup(db, 'events'),
+      where('partner_id', '==', partnerId),
+      where('menu_list_id', '==', menuListId),
+      where('event_end_datetime', '>=', Timestamp.fromMillis(Date.now())),
+    ).withConverter(eventConverter),
+  )
+  return snapshot.docs.some((eventDoc) => {
+    const event = eventDoc.data()
+    return !event.is_deleted && event.event_status.value !== 'event_canceled'
+  })
 }
 
 /** communities/{communityId}/events/{eventId} への直接参照（collectionGroup 不使用） */

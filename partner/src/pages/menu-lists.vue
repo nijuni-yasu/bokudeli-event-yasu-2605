@@ -2,6 +2,7 @@
 import { getAuth } from 'firebase/auth'
 import { useI18n } from 'vue-i18n'
 import { usePartnerStore, BokudeliPartnerMenu, BokudeliPartnerMenuList } from '@shokujii/base/stores/partner.js'
+import { hasUnfinishedEventUsingMenuList } from '@shokujii/base/stores/event.js'
 import MenuListEditCard from '@/components/MenuListEditCard.vue'
 import { mdiPlus, mdiDelete } from '@mdi/js'
 import { useNotification } from '@shokujii/base/composable/notification.js'
@@ -112,7 +113,7 @@ const saveMenuList = async (menuList: BokudeliPartnerMenuList): Promise<void> =>
   }
 }
 
-/** 業態で使っているリストは削除できない（業態がリストを失わないように。03 §5.6） */
+/** 業態・未終了のイベントで使っているリストは削除できない（03 §5.5） */
 const onDeleteMenuList = async (menuList: BokudeliPartnerMenuList): Promise<void> => {
   if (formatNamesByMenuList.value == null) {
     notification.show($t('menu_lists.delete_error_loading'), 'error')
@@ -127,6 +128,11 @@ const onDeleteMenuList = async (menuList: BokudeliPartnerMenuList): Promise<void
     return
   }
   try {
+    // 申請後のイベントはリストを変えられないため、承認時にメニューが空にならないよう残す（03 §5.5）
+    if (await hasUnfinishedEventUsingMenuList(partnerId, menuList.menu_list_id)) {
+      notification.show($t('menu_lists.delete_error_in_event'), 'error')
+      return
+    }
     await partnerStore.deleteMenuList(menuList.menu_list_id)
     notification.show($t('menu_lists.deleted'), 'success')
   } catch (e) {
