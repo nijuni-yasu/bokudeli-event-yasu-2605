@@ -65,6 +65,7 @@ describe('店舗メニュー・オプションの Callable 入力', () => {
   })
   it('メニュー説明文と参照配列も検証する', () => {
     expect(SavePartnerMenuRequestSchema.safeParse(menu).success).toBe(true)
+    expect(SavePartnerMenuRequestSchema.safeParse({ ...menu, add_to_menu_list_ids: ['list-1'] }).success).toBe(true)
     expect(SavePartnerMenuRequestSchema.safeParse({ ...menu, menu_id: 'no_order_participation' }).success).toBe(false)
     for (const patch of [
       { menu_description: '' },
@@ -73,6 +74,9 @@ describe('店舗メニュー・オプションの Callable 入力', () => {
       { option_ids: Array.from({ length: 11 }, (_, i) => String(i)) },
       { limit_per_event: -1 },
       { menu_date_start: {} },
+      { add_to_menu_list_ids: ['list-1', 'list-1'] },
+      { add_to_menu_list_ids: ['a/b'] },
+      { add_to_menu_list_ids: Array.from({ length: 51 }, (_, i) => String(i)) },
     ]) {
       expect(SavePartnerMenuRequestSchema.safeParse({ ...menu, ...patch }).success).toBe(false)
     }
